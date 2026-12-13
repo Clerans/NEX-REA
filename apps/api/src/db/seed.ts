@@ -1,0 +1,164 @@
+import type { PrismaClient } from "../generated/prisma/client.js";
+
+export const PERMISSIONS = [
+  { key: "workspace:read", description: "Read workspace metadata and configuration" },
+  { key: "workspace:manage", description: "Update workspace metadata and settings" },
+  { key: "provider:read", description: "List masked provider credentials and registry" },
+  { key: "provider:write", description: "Create or update encrypted provider credentials" },
+  { key: "provider:delete", description: "Delete provider credentials" },
+  { key: "org:read", description: "View organization profile and members" },
+  { key: "org:manage", description: "Manage organization settings and workspaces" },
+  { key: "org:members:manage", description: "Add, update, and remove organization members" },
+  { key: "audit:read", description: "Read tenant-scoped audit logs" },
+  { key: "conversation:read", description: "Read workspace conversations, branches, and generations" },
+  { key: "conversation:write", description: "Create conversations, send messages, and branch threads" },
+  { key: "usage:read", description: "Read workspace token usage and cost summaries" },
+  { key: "project:read", description: "Read projects and attached project documents" },
+  { key: "project:write", description: "Create and edit projects and upload documents" },
+  { key: "project:delete", description: "Delete or archive projects and documents" },
+  { key: "artifact:read", description: "Read versioned workspace and conversation artifacts" },
+  { key: "artifact:write", description: "Create and update artifact versions" },
+] as const;
+
+export type PermissionKey = (typeof PERMISSIONS)[number]["key"];
+
+export const SYSTEM_ROLE_PERMISSIONS: Record<"OWNER" | "ADMIN" | "MEMBER" | "VIEWER", readonly PermissionKey[]> = {
+  OWNER: PERMISSIONS.map((p) => p.key),
+  ADMIN: [
+    "workspace:read",
+    "workspace:manage",
+    "provider:read",
+    "provider:write",
+    "provider:delete",
+    "org:read",
+    "org:manage",
+    "org:members:manage",
+    "audit:read",
+    "conversation:read",
+    "conversation:write",
+    "usage:read",
+    "project:read",
+    "project:write",
+    "project:delete",
+    "artifact:read",
+    "artifact:write",
+  ],
+  MEMBER: [
+    "workspace:read",
+    "provider:read",
+    "org:read",
+    "conversation:read",
+    "conversation:write",
+    "usage:read",
+    "project:read",
+    "project:write",
+    "artifact:read",
+    "artifact:write",
+  ],
+  VIEWER: ["workspace:read", "org:read", "conversation:read", "usage:read", "project:read", "artifact:read"],
+};
+
+export const PROVIDER_CATALOG = [
+  {
+    slug: "openai",
+    displayName: "OpenAI",
+    defaultBaseUrl: "https://api.openai.com/v1",
+    requiresApiKey: true,
+    supportsCustomBaseUrl: true,
+  },
+  {
+    slug: "anthropic",
+    displayName: "Anthropic",
+    defaultBaseUrl: "https://api.anthropic.com/v1",
+    requiresApiKey: true,
+    supportsCustomBaseUrl: false,
+  },
+  {
+    slug: "gemini",
+    displayName: "Google Gemini",
+    defaultBaseUrl: "https://generativelanguage.googleapis.com/v1beta",
+    requiresApiKey: true,
+    supportsCustomBaseUrl: false,
+  },
+  {
+    slug: "openrouter",
+    displayName: "OpenRouter",
+    defaultBaseUrl: "https://openrouter.ai/api/v1",
+    requiresApiKey: true,
+    supportsCustomBaseUrl: false,
+  },
+  {
+    slug: "ollama",
+    displayName: "Ollama (Local / Self-Hosted)",
+    defaultBaseUrl: "http://127.0.0.1:11434",
+    requiresApiKey: false,
+    supportsCustomBaseUrl: true,
+  },
+] as const;
+
+export const ensureBaselineSeedData = async (prisma: PrismaClient): Promise<void> => {
+  await prisma.permission.createMany({
+    data: PERMISSIONS.map((p) => ({ key: p.key, description: p.description })),
+    skipDuplicates: true,
+  });
+
+  const allPermissions = await prisma.permission.findMany();
+  const permByKey = new Map(allPermissions.map((p) => [p.key, p.id]));
+
+  for (const [roleKey, permKeys] of Object.entries(SYSTEM_ROLE_PERMISSIONS) as Array<
+    [keyof typeof SYSTEM_ROLE_PERMISSIONS, readonly PermissionKey[]]
+  >) {
+    let role = await prisma.role.findFirst({
+      where: { key: roleKey, organizationId: null, isSystem: true },
+    });
+    if (!role) {
+      try {
+        role = await prisma.role.create({
+          data: {
+            key: roleKey,
+            name: roleKey[0] + roleKey.slice(1).toLowerCase(),
+            description: `System ${roleKey} role`,
+            isSystem: true,
+            organizationId: null,
+          },
+        });
+      } catch {
+        role = await prisma.role.findFirstOrThrow({
+          where: { key: roleKey, organizationId: null, isSystem: true },
+        });
+      }
+    }
+
+    const rpData = permKeys
+      .map((pKey) => permByKey.get(pKey))
+      .filter((pid): pid is string => pid !== undefined)
+      .map((permissionId) => ({ roleId: role!.id, permissionId }));
+
+    if (rpData.length > 0) {
+      await prisma.rolePermission.createMany({
+        data: rpData,
+        skipDuplicates: true,
+      });
+    }
+  }
+
+  for (const provider of PROVIDER_CATALOG) {
+    await prisma.providerRegistry.upsert({
+      where: { slug: provider.slug },
+      update: {
+        displayName: provider.displayName,
+        defaultBaseUrl: provider.defaultBaseUrl,
+        requiresApiKey: provider.requiresApiKey,
+        supportsCustomBaseUrl: provider.supportsCustomBaseUrl,
+      },
+      create: {
+        slug: provider.slug,
+        displayName: provider.displayName,
+        defaultBaseUrl: provider.defaultBaseUrl,
+        requiresApiKey: provider.requiresApiKey,
+        supportsCustomBaseUrl: provider.supportsCustomBaseUrl,
+        isActive: true,
+      },
+    });
+  }
+};

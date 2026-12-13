@@ -1,0 +1,32 @@
+{
+  "name": "nexvision-ai",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "NEXVISION AI — Independent, production-grade multi-provider AI workspace by NEXVISION TECHNOLOGIES (PVT) LTD",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22.22.0"
+  },
+  "scripts": {
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "build": "npm run build --workspaces --if-present",
+    "db:up": "docker compose up -d --wait postgres redis",
+    "db:down": "docker compose down",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate deploy",
+    "db:migrate:status": "prisma migrate status"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "prisma": "7.10.1",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

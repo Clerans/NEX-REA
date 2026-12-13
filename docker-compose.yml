@@ -1,0 +1,35 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-nexvision}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nexvision_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-nexvision_ai}
+    ports:
+      - "${POSTGRES_PORT:-5434}:5432"
+    volumes:
+      - nexvision_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-nexvision} -d ${POSTGRES_DB:-nexvision_ai}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "${REDIS_PORT:-6380}:6379"
+    volumes:
+      - nexvision_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  nexvision_pg_data:
+  nexvision_redis_data:

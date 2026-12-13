@@ -1,0 +1,108 @@
+import { z } from "zod";
+import { parseMasterKeyHex } from "@nexvision/shared";
+
+const envSchema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+  APP_ORIGIN: z.string().url().default("http://localhost:5173"),
+  LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
+  DATABASE_URL: z.string().min(1),
+  REDIS_URL: z.string().min(1),
+  NEXVISION_MASTER_KEY: z.string().regex(/^[0-9a-fA-F]{64}$/, "Must be a 64-character hex string"),
+  NEXVISION_MASTER_KEY_VERSION: z.coerce.number().int().min(1).default(1),
+  NEXVISION_PREVIOUS_MASTER_KEYS: z.string().optional(),
+  SESSION_SECRET: z.string().min(32, "SESSION_SECRET must be at least 32 characters"),
+  ALLOW_LOCAL_PROVIDER_URLS: z
+    .string()
+    .optional()
+    .transform((v) => v === "true"),
+  ENABLE_INLINE_WORKER: z
+    .string()
+    .optional()
+    .transform((v) => v !== "false"),
+  STORAGE_LOCAL_DIR: z.string().optional(),
+  REQUIRE_WORKER_HEALTH: z
+    .string()
+    .optional()
+    .transform((v) => (v === undefined ? undefined : v === "true")),
+  ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(86400).default(900),
+  REFRESH_TOKEN_TTL_SECONDS: z.coerce.number().int().min(300).max(30 * 86400).default(7 * 86400),
+});
+
+export interface AppConfig {
+  readonly nodeEnv: "development" | "test" | "production";
+  readonly port: number;
+  readonly appOrigin: string;
+  readonly logLevel: "fatal" | "error" | "warn" | "info" | "debug" | "trace" | "silent";
+  readonly databaseUrl: string;
+  readonly redisUrl: string;
+  readonly activeMasterKeyVersion: number;
+  readonly masterKeysByVersion: ReadonlyMap<number, Buffer>;
+  readonly sessionSecret: string;
+  readonly allowLocalProviderUrls: boolean;
+  readonly enableInlineWorker: boolean;
+  readonly requireWorkerHealth: boolean;
+  readonly storageLocalDir?: string;
+  readonly accessTokenTtlSeconds: number;
+  readonly refreshTokenTtlSeconds: number;
+}
+
+const parsePreviousKeys = (raw: string | undefined): Map<number, Buffer> => {
+  const map = new Map<number, Buffer>();
+  if (!raw || !raw.trim()) return map;
+  // Format: "1:<64hex>,2:<64hex>"
+  for (const entry of raw.split(",")) {
+    const trimmed = entry.trim();
+    if (!trimmed) continue;
+    const colonIdx = trimmed.indexOf(":");
+    if (colonIdx <= 0) {
+      throw new Error("NEXVISION_PREVIOUS_MASTER_KEYS entries must follow '<version>:<64hex>'.");
+    }
+    const ver = Number(trimmed.slice(0, colonIdx));
+    const hex = trimmed.slice(colonIdx + 1);
+    if (!Number.isInteger(ver) || ver < 1) {
+      throw new Error(`Invalid master key version '${trimmed.slice(0, colonIdx)}'.`);
+    }
+    map.set(ver, parseMasterKeyHex(hex));
+  }
+  return map;
+};
+
+export const loadConfig = (env: NodeJS.ProcessEnv = process.env): AppConfig => {
+  const parsed = envSchema.parse(env);
+  if (parsed.NODE_ENV === "production") {
+    if (
+      parsed.NEXVISION_MASTER_KEY.toLowerCase() ===
+      "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    ) {
+      throw new Error("NEXVISION_MASTER_KEY cannot use the development placeholder in production.");
+    }
+    if (parsed.SESSION_SECRET.startsWith("replace-with-") || parsed.SESSION_SECRET.includes("dev-secret")) {
+      throw new Error("SESSION_SECRET cannot use a development placeholder in production.");
+    }
+  }
+  const keys = parsePreviousKeys(parsed.NEXVISION_PREVIOUS_MASTER_KEYS);
+  keys.set(parsed.NEXVISION_MASTER_KEY_VERSION, parseMasterKeyHex(parsed.NEXVISION_MASTER_KEY));
+
+  return {
+    nodeEnv: parsed.NODE_ENV,
+    port: parsed.PORT,
+    appOrigin: parsed.APP_ORIGIN,
+    logLevel: parsed.LOG_LEVEL,
+    databaseUrl: parsed.DATABASE_URL,
+    redisUrl: parsed.REDIS_URL,
+    activeMasterKeyVersion: parsed.NEXVISION_MASTER_KEY_VERSION,
+    masterKeysByVersion: keys,
+    sessionSecret: parsed.SESSION_SECRET,
+    allowLocalProviderUrls: parsed.ALLOW_LOCAL_PROVIDER_URLS,
+    enableInlineWorker:
+      parsed.NODE_ENV === "production"
+        ? env.ENABLE_INLINE_WORKER === "true"
+        : parsed.ENABLE_INLINE_WORKER,
+    requireWorkerHealth:
+      parsed.REQUIRE_WORKER_HEALTH ?? parsed.NODE_ENV === "production",
+    ...(parsed.STORAGE_LOCAL_DIR ? { storageLocalDir: parsed.STORAGE_LOCAL_DIR } : {}),
+    accessTokenTtlSeconds: parsed.ACCESS_TOKEN_TTL_SECONDS,
+    refreshTokenTtlSeconds: parsed.REFRESH_TOKEN_TTL_SECONDS,
+  };
+};

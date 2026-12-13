@@ -1,0 +1,17 @@
+node_modules
+**/node_modules
+**/dist
+.git
+.env
+.env.*
+!.env.example
+storage
+apps/api/storage
+*.log
+npm-debug.log*
+playwright-report
+test-results
+PHASE*.md
+PROGRESS.md
+CHANGELOG.md
+docs

@@ -1,0 +1,33 @@
+# Dependencies & Build Outputs
+node_modules/
+dist/
+build/
+.vite/
+coverage/
+*.tsbuildinfo
+apps/api/src/generated/
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Logs & Runtime Data
+logs/
+*.log
+npm-debug.log*
+uploads/
+tmp/
+storage/
+apps/api/storage/
+
+# Test & Playwright Artifacts
+playwright-report/
+test-results/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json

@@ -1,0 +1,145 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-nexvision}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+      POSTGRES_DB: ${POSTGRES_DB:-nexvision_ai}
+    volumes:
+      - nexvision_prod_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-nexvision} -d ${POSTGRES_DB:-nexvision_ai}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - nexvision_prod_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  migrate:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: migrator
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-nexvision}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:-nexvision_ai}?schema=public
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  worker:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: worker
+    init: true
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-nexvision}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:-nexvision_ai}?schema=public
+      REDIS_URL: redis://redis:6379
+      NEXVISION_MASTER_KEY: ${NEXVISION_MASTER_KEY:?NEXVISION_MASTER_KEY must be set}
+      NEXVISION_MASTER_KEY_VERSION: ${NEXVISION_MASTER_KEY_VERSION:-1}
+      NEXVISION_PREVIOUS_MASTER_KEYS: ${NEXVISION_PREVIOUS_MASTER_KEYS:-}
+      SESSION_SECRET: ${SESSION_SECRET:?SESSION_SECRET must be set}
+      ALLOW_LOCAL_PROVIDER_URLS: ${ALLOW_LOCAL_PROVIDER_URLS:-false}
+      STORAGE_LOCAL_DIR: /app/storage
+    volumes:
+      - nexvision_prod_storage:/app/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "import('ioredis').then(async ({ Redis }) => { const r = new Redis(process.env.REDIS_URL); const v = await r.get('worker:documents:heartbeat'); r.disconnect(); process.exit(v ? 0 : 1); }).catch(() => process.exit(1));",
+        ]
+      interval: 15s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: api
+    init: true
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:8080}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-nexvision}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:-nexvision_ai}?schema=public
+      REDIS_URL: redis://redis:6379
+      NEXVISION_MASTER_KEY: ${NEXVISION_MASTER_KEY:?NEXVISION_MASTER_KEY must be set}
+      NEXVISION_MASTER_KEY_VERSION: ${NEXVISION_MASTER_KEY_VERSION:-1}
+      NEXVISION_PREVIOUS_MASTER_KEYS: ${NEXVISION_PREVIOUS_MASTER_KEYS:-}
+      SESSION_SECRET: ${SESSION_SECRET:?SESSION_SECRET must be set}
+      ALLOW_LOCAL_PROVIDER_URLS: ${ALLOW_LOCAL_PROVIDER_URLS:-false}
+      ENABLE_INLINE_WORKER: "false"
+      REQUIRE_WORKER_HEALTH: ${REQUIRE_WORKER_HEALTH:-true}
+      STORAGE_LOCAL_DIR: /app/storage
+      ACCESS_TOKEN_TTL_SECONDS: ${ACCESS_TOKEN_TTL_SECONDS:-900}
+      REFRESH_TOKEN_TTL_SECONDS: ${REFRESH_TOKEN_TTL_SECONDS:-604800}
+    volumes:
+      - nexvision_prod_storage:/app/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      worker:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:4000/api/v1/health/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        VITE_ARTIFACT_SANDBOX_ORIGIN: ${VITE_ARTIFACT_SANDBOX_ORIGIN:-}
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT:-8080}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  nexvision_prod_pg_data:
+  nexvision_prod_redis_data:
+  nexvision_prod_storage:

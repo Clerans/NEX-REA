@@ -1,0 +1,755 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../apps/api/src/generated/prisma"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum WorkspaceType {
+  PERSONAL
+  ORGANIZATION
+}
+
+enum MembershipStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum MessageRole {
+  SYSTEM
+  USER
+  ASSISTANT
+  TOOL
+}
+
+enum MessageStatus {
+  PENDING
+  STREAMING
+  COMPLETED
+  STOPPED
+  FAILED
+}
+
+enum GenerationStatus {
+  QUEUED
+  STREAMING
+  COMPLETED
+  STOPPED
+  FAILED
+}
+
+enum RoutingMode {
+  MANUAL
+  AUTO
+}
+
+enum ProjectRole {
+  OWNER
+  EDITOR
+  VIEWER
+}
+
+enum DocumentStatus {
+  PENDING
+  UPLOADED
+  QUEUED
+  PROCESSING
+  INDEXING
+  READY
+  COMPLETED
+  FAILED
+}
+
+enum DocumentJobStatus {
+  QUEUED
+  ACTIVE
+  COMPLETED
+  FAILED
+}
+
+enum ArtifactKind {
+  HTML
+  REACT
+  MARKDOWN
+  CODE
+  DATA
+}
+
+enum MemoryType {
+  PROJECT_INSTRUCTION
+  USER_FACT
+  DOCUMENT_KNOWLEDGE
+  CONVERSATION_SUMMARY
+  PROJECT_PREFERENCE
+}
+
+enum MemoryStatus {
+  PENDING_APPROVAL
+  APPROVED
+  ARCHIVED
+}
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  email        String    @unique @db.VarChar(320)
+  passwordHash String    @map("password_hash")
+  displayName  String    @map("display_name") @db.VarChar(120)
+  isActive     Boolean   @default(true) @map("is_active")
+  lastLoginAt  DateTime? @map("last_login_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  sessions                Session[]
+  ownedWorkspaces         Workspace[]              @relation("PersonalWorkspaceOwner")
+  createdOrganizations    Organization[]           @relation("OrganizationCreator")
+  organizationMemberships OrganizationMembership[]
+  createdCredentials      ProviderCredential[]     @relation("CredentialCreator")
+  auditLogs               AuditLog[]               @relation("AuditActor")
+  conversations           Conversation[]           @relation("ConversationCreator")
+  conversationBranches    ConversationBranch[]     @relation("BranchCreator")
+  messages                Message[]                @relation("MessageCreator")
+  generations             Generation[]             @relation("GenerationRequester")
+  modelPreferences        ModelPreference[]
+  createdProjects         Project[]                @relation("ProjectCreator")
+  projectMemberships      ProjectMember[]
+  uploadedDocuments       ProjectDocument[]        @relation("DocumentUploader")
+  createdArtifacts        Artifact[]               @relation("ArtifactCreator")
+  createdArtifactVersions ArtifactVersion[]        @relation("ArtifactVersionCreator")
+
+  @@map("users")
+}
+
+model Session {
+  id                  String    @id @default(uuid()) @db.Uuid
+  userId              String    @map("user_id") @db.Uuid
+  familyId            String    @map("family_id") @db.Uuid
+  refreshTokenHash    String    @unique @map("refresh_token_hash") @db.VarChar(128)
+  replacedBySessionId String?   @map("replaced_by_session_id") @db.Uuid
+  revokedAt           DateTime? @map("revoked_at")
+  revokedReason       String?   @map("revoked_reason") @db.VarChar(120)
+  expiresAt           DateTime  @map("expires_at")
+  ipAddress           String?   @map("ip_address") @db.VarChar(64)
+  userAgent           String?   @map("user_agent") @db.VarChar(512)
+  createdAt           DateTime  @default(now()) @map("created_at")
+  lastUsedAt          DateTime  @default(now()) @map("last_used_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([familyId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model Organization {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @db.VarChar(120)
+  slug        String   @unique @db.VarChar(120)
+  createdById String   @map("created_by_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  createdBy   User                     @relation("OrganizationCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  memberships OrganizationMembership[]
+  workspaces  Workspace[]
+  roles       Role[]
+  auditLogs   AuditLog[]
+  modelPreferences ModelPreference[]
+
+  @@index([createdById])
+  @@map("organizations")
+}
+
+model Workspace {
+  id             String        @id @default(uuid()) @db.Uuid
+  type           WorkspaceType
+  name           String        @db.VarChar(120)
+  slug           String        @unique @db.VarChar(140)
+  ownerUserId    String?       @map("owner_user_id") @db.Uuid
+  organizationId String?       @map("organization_id") @db.Uuid
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
+
+  ownerUser           User?                @relation("PersonalWorkspaceOwner", fields: [ownerUserId], references: [id], onDelete: Cascade)
+  organization        Organization?        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  providerCredentials ProviderCredential[]
+  auditLogs           AuditLog[]
+  conversations       Conversation[]
+  generations         Generation[]
+  modelPreferences    ModelPreference[]
+  usageAnalytics      UsageAnalyticsDaily[]
+  projects            Project[]
+  documents           ProjectDocument[]
+  artifacts           Artifact[]
+
+  @@index([ownerUserId])
+  @@index([organizationId])
+  @@index([type])
+  @@map("workspaces")
+}
+
+model Role {
+  id             String   @id @default(uuid()) @db.Uuid
+  key            String   @db.VarChar(64)
+  name           String   @db.VarChar(120)
+  description    String?  @db.VarChar(500)
+  isSystem       Boolean  @default(false) @map("is_system")
+  organizationId String?  @map("organization_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  organization    Organization?            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  rolePermissions RolePermission[]
+  memberships     OrganizationMembership[]
+
+  @@unique([key, organizationId])
+  @@index([isSystem])
+  @@map("roles")
+}
+
+model Permission {
+  id          String   @id @default(uuid()) @db.Uuid
+  key         String   @unique @db.VarChar(100)
+  description String   @db.VarChar(500)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  rolePermissions RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String @map("role_id") @db.Uuid
+  permissionId String @map("permission_id") @db.Uuid
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model OrganizationMembership {
+  id             String           @id @default(uuid()) @db.Uuid
+  organizationId String           @map("organization_id") @db.Uuid
+  userId         String           @map("user_id") @db.Uuid
+  roleId         String           @map("role_id") @db.Uuid
+  status         MembershipStatus @default(ACTIVE)
+  createdAt      DateTime         @default(now()) @map("created_at")
+  updatedAt      DateTime         @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role         Role         @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, userId])
+  @@index([userId, status])
+  @@index([roleId])
+  @@map("organization_memberships")
+}
+
+model ProviderRegistry {
+  id                    String   @id @default(uuid()) @db.Uuid
+  slug                  String   @unique @db.VarChar(64)
+  displayName           String   @map("display_name") @db.VarChar(120)
+  defaultBaseUrl        String?  @map("default_base_url") @db.VarChar(512)
+  requiresApiKey        Boolean  @default(true) @map("requires_api_key")
+  supportsCustomBaseUrl Boolean  @default(false) @map("supports_custom_base_url")
+  isActive              Boolean  @default(true) @map("is_active")
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  credentials ProviderCredential[]
+
+  @@map("provider_registry")
+}
+
+model ProviderCredential {
+  id              String    @id @default(uuid()) @db.Uuid
+  workspaceId     String    @map("workspace_id") @db.Uuid
+  providerId      String    @map("provider_id") @db.Uuid
+  label           String    @db.VarChar(120)
+  baseUrl         String?   @map("base_url") @db.VarChar(1024)
+  kmsProvider     String    @map("kms_provider") @db.VarChar(64)
+  kmsKeyId        String    @map("kms_key_id") @db.VarChar(256)
+  keyVersion      Int       @map("key_version")
+  encryptedDek    String    @map("encrypted_dek")
+  dekIv           String    @map("dek_iv") @db.VarChar(64)
+  dekAuthTag      String    @map("dek_auth_tag") @db.VarChar(64)
+  encryptedSecret String    @map("encrypted_secret")
+  secretIv        String    @map("secret_iv") @db.VarChar(64)
+  secretAuthTag   String    @map("secret_auth_tag") @db.VarChar(64)
+  keyMask         String    @map("key_mask") @db.VarChar(32)
+  isEnabled       Boolean   @default(true) @map("is_enabled")
+  createdById     String    @map("created_by_id") @db.Uuid
+  lastVerifiedAt  DateTime? @map("last_verified_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  workspace Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  provider  ProviderRegistry @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  createdBy User             @relation("CredentialCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@unique([workspaceId, providerId, label])
+  @@index([workspaceId, isEnabled])
+  @@index([providerId])
+  @@map("provider_credentials")
+}
+
+model AuditLog {
+  id             String   @id @default(uuid()) @db.Uuid
+  workspaceId    String?  @map("workspace_id") @db.Uuid
+  organizationId String?  @map("organization_id") @db.Uuid
+  actorUserId    String?  @map("actor_user_id") @db.Uuid
+  action         String   @db.VarChar(120)
+  resourceType   String   @map("resource_type") @db.VarChar(80)
+  resourceId     String?  @map("resource_id") @db.VarChar(128)
+  correlationId  String   @map("correlation_id") @db.VarChar(128)
+  ipAddress      String?  @map("ip_address") @db.VarChar(64)
+  metadataJson   Json?    @map("metadata_json")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  workspace    Workspace?    @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  actorUser    User?         @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, createdAt])
+  @@index([organizationId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@index([action, createdAt])
+  @@index([correlationId])
+  @@map("audit_logs")
+}
+
+model Conversation {
+  id             String   @id @default(uuid()) @db.Uuid
+  workspaceId    String   @map("workspace_id") @db.Uuid
+  projectId      String?  @map("project_id") @db.Uuid
+  createdById    String   @map("created_by_id") @db.Uuid
+  title          String   @db.VarChar(240)
+  systemPrompt   String?  @map("system_prompt")
+  activeBranchId String?  @map("active_branch_id") @db.Uuid
+  isArchived     Boolean  @default(false) @map("is_archived")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  workspace   Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  project     Project?             @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  createdBy   User                 @relation("ConversationCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  branches    ConversationBranch[]
+  messages    Message[]
+  generations Generation[]
+  artifacts   Artifact[]
+
+  @@index([workspaceId, updatedAt])
+  @@index([workspaceId, isArchived])
+  @@index([projectId, updatedAt])
+  @@index([createdById])
+  @@map("conversations")
+}
+
+model ConversationBranch {
+  id                String   @id @default(uuid()) @db.Uuid
+  conversationId    String   @map("conversation_id") @db.Uuid
+  name              String   @db.VarChar(120)
+  headMessageId     String?  @map("head_message_id") @db.Uuid
+  parentBranchId    String?  @map("parent_branch_id") @db.Uuid
+  forkFromMessageId String?  @map("fork_from_message_id") @db.Uuid
+  createdById       String   @map("created_by_id") @db.Uuid
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  createdBy    User         @relation("BranchCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  messages     Message[]
+  generations  Generation[]
+
+  @@index([conversationId, createdAt])
+  @@index([parentBranchId])
+  @@map("conversation_branches")
+}
+
+model Message {
+  id                String        @id @default(uuid()) @db.Uuid
+  conversationId    String        @map("conversation_id") @db.Uuid
+  branchId          String?       @map("branch_id") @db.Uuid
+  parentId          String?       @map("parent_id") @db.Uuid
+  sequenceNumber    Int           @map("sequence_number")
+  role              MessageRole
+  status            MessageStatus @default(COMPLETED)
+  contentBlocksJson Json          @map("content_blocks_json")
+  textContent       String        @map("text_content")
+  providerSlug      String?       @map("provider_slug") @db.VarChar(64)
+  modelId           String?       @map("model_id") @db.VarChar(200)
+  finishReason      String?       @map("finish_reason") @db.VarChar(40)
+  isEdited          Boolean       @default(false) @map("is_edited")
+  createdById       String?       @map("created_by_id") @db.Uuid
+  createdAt         DateTime      @default(now()) @map("created_at")
+  updatedAt         DateTime      @updatedAt @map("updated_at")
+
+  conversation         Conversation        @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  branch               ConversationBranch? @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  parent               Message?            @relation("MessageTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children             Message[]           @relation("MessageTree")
+  createdBy            User?               @relation("MessageCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  userGenerations      Generation[]        @relation("GenerationUserMessage")
+  assistantGenerations Generation[]        @relation("GenerationAssistantMessage")
+
+  @@index([conversationId, sequenceNumber])
+  @@index([conversationId, parentId])
+  @@index([branchId, sequenceNumber])
+  @@map("messages")
+}
+
+model Generation {
+  id                 String           @id @default(uuid()) @db.Uuid
+  workspaceId        String           @map("workspace_id") @db.Uuid
+  conversationId     String           @map("conversation_id") @db.Uuid
+  branchId           String?          @map("branch_id") @db.Uuid
+  userMessageId      String           @map("user_message_id") @db.Uuid
+  assistantMessageId String           @map("assistant_message_id") @db.Uuid
+  requestedById      String           @map("requested_by_id") @db.Uuid
+  idempotencyKey     String           @map("idempotency_key") @db.VarChar(128)
+  status             GenerationStatus @default(QUEUED)
+  providerSlug       String?          @map("provider_slug") @db.VarChar(64)
+  modelId            String?          @map("model_id") @db.VarChar(200)
+  credentialId       String?          @map("credential_id") @db.Uuid
+  finishReason       String?          @map("finish_reason") @db.VarChar(40)
+  errorCode          String?          @map("error_code") @db.VarChar(64)
+  errorMessage       String?          @map("error_message")
+  startedAt          DateTime?        @map("started_at")
+  completedAt        DateTime?        @map("completed_at")
+  createdAt          DateTime         @default(now()) @map("created_at")
+  updatedAt          DateTime         @updatedAt @map("updated_at")
+
+  workspace        Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  conversation     Conversation        @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  branch           ConversationBranch? @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  userMessage      Message             @relation("GenerationUserMessage", fields: [userMessageId], references: [id], onDelete: Cascade)
+  assistantMessage Message             @relation("GenerationAssistantMessage", fields: [assistantMessageId], references: [id], onDelete: Cascade)
+  requestedBy      User                @relation("GenerationRequester", fields: [requestedById], references: [id], onDelete: Restrict)
+  events           GenerationEvent[]
+
+  @@unique([workspaceId, idempotencyKey])
+  @@index([conversationId, createdAt])
+  @@index([status])
+  @@map("generations")
+}
+
+model GenerationEvent {
+  id           String   @id @default(uuid()) @db.Uuid
+  generationId String   @map("generation_id") @db.Uuid
+  sequence     Int
+  eventType    String   @map("event_type") @db.VarChar(64)
+  payloadJson  Json     @map("payload_json")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  generation Generation @relation(fields: [generationId], references: [id], onDelete: Cascade)
+
+  @@unique([generationId, sequence])
+  @@index([generationId, createdAt])
+  @@map("generation_events")
+}
+
+model ModelPreference {
+  id                 String      @id @default(uuid()) @db.Uuid
+  workspaceId        String      @map("workspace_id") @db.Uuid
+  userId             String?     @map("user_id") @db.Uuid
+  organizationId     String?     @map("organization_id") @db.Uuid
+  mode               RoutingMode @default(MANUAL)
+  preferredProvider  String?     @map("preferred_provider") @db.VarChar(64)
+  preferredModel     String?     @map("preferred_model") @db.VarChar(200)
+  strategy           String      @default("balanced") @db.VarChar(32)
+  fallbackPolicyJson Json?       @map("fallback_policy_json")
+  orgPolicyJson      Json?       @map("org_policy_json")
+  createdAt          DateTime    @default(now()) @map("created_at")
+  updatedAt          DateTime    @updatedAt @map("updated_at")
+
+  workspace    Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user         User?         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+  @@index([organizationId])
+  @@map("model_preferences")
+}
+
+model BillingUsageRecord {
+  id                  String   @id @default(uuid()) @db.Uuid
+  userId              String   @map("user_id") @db.Uuid
+  workspaceId         String   @map("workspace_id") @db.Uuid
+  organizationId      String?  @map("organization_id") @db.Uuid
+  conversationId      String   @map("conversation_id") @db.Uuid
+  generationId        String   @unique @map("generation_id") @db.Uuid
+  providerSlug        String   @map("provider_slug") @db.VarChar(64)
+  modelId             String   @map("model_id") @db.VarChar(200)
+  inputTokens         Int      @map("input_tokens")
+  outputTokens        Int      @map("output_tokens")
+  cachedTokens        Int      @default(0) @map("cached_tokens")
+  reasoningTokens     Int      @default(0) @map("reasoning_tokens")
+  providerCostPicoUsd BigInt?  @map("provider_cost_pico_usd")
+  estimatedCostPicoUsd BigInt  @map("estimated_cost_pico_usd")
+  currency            String   @default("USD") @db.VarChar(8)
+  billingMetadataJson Json?    @map("billing_metadata_json")
+  recordedAt          DateTime @default(now()) @map("recorded_at")
+
+  @@index([workspaceId, recordedAt])
+  @@index([organizationId, recordedAt])
+  @@index([userId, recordedAt])
+  @@index([providerSlug, modelId, recordedAt])
+  @@map("billing_usage_records")
+}
+
+model UsageAnalyticsDaily {
+  id                   String   @id @default(uuid()) @db.Uuid
+  workspaceId          String   @map("workspace_id") @db.Uuid
+  day                  DateTime @db.Date
+  providerSlug         String   @map("provider_slug") @db.VarChar(64)
+  modelId              String   @map("model_id") @db.VarChar(200)
+  requestCount         Int      @default(0) @map("request_count")
+  totalInputTokens     BigInt   @default(0) @map("total_input_tokens")
+  totalOutputTokens    BigInt   @default(0) @map("total_output_tokens")
+  totalCachedTokens    BigInt   @default(0) @map("total_cached_tokens")
+  totalEstimatedPicoUsd BigInt  @default(0) @map("total_estimated_pico_usd")
+  updatedAt            DateTime @updatedAt @map("updated_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, day, providerSlug, modelId])
+  @@index([workspaceId, day])
+  @@map("usage_analytics_daily")
+}
+
+model Project {
+  id                String   @id @default(uuid()) @db.Uuid
+  workspaceId       String   @map("workspace_id") @db.Uuid
+  createdById       String   @map("created_by_id") @db.Uuid
+  name              String   @db.VarChar(140)
+  description       String?
+  instructions      String?
+  preferredProvider String?  @map("preferred_provider") @db.VarChar(64)
+  preferredModel    String?  @map("preferred_model") @db.VarChar(200)
+  isArchived        Boolean  @default(false) @map("is_archived")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  workspace     Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy     User              @relation("ProjectCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  members       ProjectMember[]
+  documents     ProjectDocument[]
+  conversations Conversation[]
+  artifacts     Artifact[]
+  memories      ProjectMemory[]
+
+  @@index([workspaceId, updatedAt])
+  @@index([workspaceId, isArchived])
+  @@index([createdById])
+  @@map("projects")
+}
+
+model ProjectMember {
+  id        String      @id @default(uuid()) @db.Uuid
+  projectId String      @map("project_id") @db.Uuid
+  userId    String      @map("user_id") @db.Uuid
+  role      ProjectRole @default(EDITOR)
+  createdAt DateTime    @default(now()) @map("created_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, userId])
+  @@index([userId])
+  @@map("project_members")
+}
+
+model ProjectDocument {
+  id                String         @id @default(uuid()) @db.Uuid
+  workspaceId       String         @map("workspace_id") @db.Uuid
+  projectId         String?        @map("project_id") @db.Uuid
+  uploadedById      String         @map("uploaded_by_id") @db.Uuid
+  filename          String         @db.VarChar(255)
+  mimeType          String         @map("mime_type") @db.VarChar(128)
+  format            String         @default("TXT") @db.VarChar(32)
+  storageKey        String?        @map("storage_key") @db.VarChar(512)
+  byteSize          Int            @map("byte_size")
+  sha256            String         @db.VarChar(64)
+  status            DocumentStatus @default(PENDING)
+  errorMessage      String?        @map("error_message")
+  extractedText     String?        @map("extracted_text")
+  chunkCount        Int            @default(0) @map("chunk_count")
+  pageCount         Int?           @map("page_count")
+  isScanned         Boolean        @default(false) @map("is_scanned")
+  metadataJson      Json?          @map("metadata_json")
+  processingAttempt Int            @default(0) @map("processing_attempt")
+  queuedAt          DateTime?      @map("queued_at")
+  startedAt         DateTime?      @map("started_at")
+  completedAt       DateTime?      @map("completed_at")
+  createdAt         DateTime       @default(now()) @map("created_at")
+  updatedAt         DateTime       @updatedAt @map("updated_at")
+
+  workspace  Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  project    Project?               @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  uploadedBy User                   @relation("DocumentUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
+  chunks     ProjectDocumentChunk[]
+  jobs       DocumentJob[]
+  embeddings DocumentChunkEmbedding[]
+
+  @@index([workspaceId, createdAt])
+  @@index([projectId, createdAt])
+  @@index([status])
+  @@map("project_documents")
+}
+
+model ProjectDocumentChunk {
+  id            String                     @id @default(uuid()) @db.Uuid
+  documentId    String                     @map("document_id") @db.Uuid
+  chunkIndex    Int                        @map("chunk_index")
+  content       String
+  pageNumber    Int?                       @map("page_number")
+  sectionTitle  String?                    @map("section_title") @db.VarChar(240)
+  tokenEstimate Int                        @map("token_estimate")
+  tsv           Unsupported("tsvector")?
+  createdAt     DateTime                   @default(now()) @map("created_at")
+
+  document   ProjectDocument          @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  embeddings DocumentChunkEmbedding[]
+
+  @@unique([documentId, chunkIndex])
+  @@index([documentId, chunkIndex])
+  @@map("project_document_chunks")
+}
+
+model DocumentChunkEmbedding {
+  id             String                @id @default(uuid()) @db.Uuid
+  chunkId        String                @map("chunk_id") @db.Uuid
+  documentId     String                @map("document_id") @db.Uuid
+  workspaceId    String                @map("workspace_id") @db.Uuid
+  projectId      String?               @map("project_id") @db.Uuid
+  providerSlug   String                @map("provider_slug") @db.VarChar(64)
+  embeddingModel String                @map("embedding_model") @db.VarChar(160)
+  dimensions     Int
+  embedding      Unsupported("vector")
+  createdAt      DateTime              @default(now()) @map("created_at")
+  updatedAt      DateTime              @updatedAt @map("updated_at")
+
+  chunk    ProjectDocumentChunk @relation(fields: [chunkId], references: [id], onDelete: Cascade)
+  document ProjectDocument      @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@unique([chunkId, embeddingModel])
+  @@index([workspaceId, projectId, embeddingModel, dimensions])
+  @@index([documentId])
+  @@map("document_chunk_embeddings")
+}
+
+model DocumentJob {
+  id           String            @id @default(uuid()) @db.Uuid
+  documentId   String            @map("document_id") @db.Uuid
+  workspaceId  String            @map("workspace_id") @db.Uuid
+  queueName    String            @map("queue_name") @db.VarChar(80)
+  jobKey       String            @unique @map("job_key") @db.VarChar(180)
+  bullJobId    String?           @map("bull_job_id") @db.VarChar(120)
+  status       DocumentJobStatus @default(QUEUED)
+  attemptsMade Int               @default(0) @map("attempts_made")
+  maxAttempts  Int               @default(3) @map("max_attempts")
+  lastError    String?           @map("last_error")
+  queuedAt     DateTime          @default(now()) @map("queued_at")
+  startedAt    DateTime?         @map("started_at")
+  finishedAt   DateTime?         @map("finished_at")
+  createdAt    DateTime          @default(now()) @map("created_at")
+  updatedAt    DateTime          @updatedAt @map("updated_at")
+
+  document ProjectDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@index([documentId, createdAt])
+  @@index([workspaceId, status])
+  @@map("document_jobs")
+}
+
+model Artifact {
+  id                  String       @id @default(uuid()) @db.Uuid
+  workspaceId         String       @map("workspace_id") @db.Uuid
+  projectId           String?      @map("project_id") @db.Uuid
+  conversationId      String?      @map("conversation_id") @db.Uuid
+  messageId           String?      @map("message_id") @db.Uuid
+  createdById         String       @map("created_by_id") @db.Uuid
+  kind                ArtifactKind
+  title               String       @db.VarChar(200)
+  language            String?      @db.VarChar(64)
+  latestVersionNumber Int          @default(1) @map("latest_version_number")
+  createdAt           DateTime     @default(now()) @map("created_at")
+  updatedAt           DateTime     @updatedAt @map("updated_at")
+
+  workspace    Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  project      Project?          @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  conversation Conversation?     @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  createdBy    User              @relation("ArtifactCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  versions     ArtifactVersion[]
+
+  @@index([workspaceId, updatedAt])
+  @@index([projectId, updatedAt])
+  @@index([conversationId, updatedAt])
+  @@map("artifacts")
+}
+
+model ArtifactVersion {
+  id            String   @id @default(uuid()) @db.Uuid
+  artifactId    String   @map("artifact_id") @db.Uuid
+  versionNumber Int      @map("version_number")
+  content       String
+  language      String?  @db.VarChar(64)
+  changeSummary String?  @map("change_summary") @db.VarChar(240)
+  createdById   String   @map("created_by_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  artifact  Artifact @relation(fields: [artifactId], references: [id], onDelete: Cascade)
+  createdBy User     @relation("ArtifactVersionCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@unique([artifactId, versionNumber])
+  @@index([artifactId, versionNumber])
+  @@map("artifact_versions")
+}
+
+model ProjectMemory {
+  id               String       @id @default(uuid()) @db.Uuid
+  workspaceId      String       @map("workspace_id") @db.Uuid
+  projectId        String       @map("project_id") @db.Uuid
+  createdById      String       @map("created_by_id") @db.Uuid
+  memoryType       MemoryType   @map("memory_type")
+  status           MemoryStatus @default(APPROVED)
+  title            String       @db.VarChar(180)
+  content          String
+  sourceRef        String?      @map("source_ref") @db.VarChar(240)
+  sourceDocumentId String?      @map("source_document_id") @db.Uuid
+  version          Int          @default(1)
+  expiresAt        DateTime?    @map("expires_at")
+  createdAt        DateTime     @default(now()) @map("created_at")
+  updatedAt        DateTime     @updatedAt @map("updated_at")
+
+  project Project                @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  history ProjectMemoryHistory[]
+
+  @@index([projectId, status, updatedAt])
+  @@index([workspaceId, projectId, memoryType])
+  @@index([sourceDocumentId])
+  @@map("project_memories")
+}
+
+model ProjectMemoryHistory {
+  id              String   @id @default(uuid()) @db.Uuid
+  memoryId        String   @map("memory_id") @db.Uuid
+  version         Int
+  previousContent String?  @map("previous_content")
+  newContent      String   @map("new_content")
+  changedById     String   @map("changed_by_id") @db.Uuid
+  changeReason    String?  @map("change_reason") @db.VarChar(240)
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  memory ProjectMemory @relation(fields: [memoryId], references: [id], onDelete: Cascade)
+
+  @@unique([memoryId, version])
+  @@index([memoryId, version])
+  @@map("project_memory_history")
+}

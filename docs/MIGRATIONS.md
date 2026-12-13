@@ -1,0 +1,98 @@
+# Database Migrations, Rollback & Recovery Guide — NEXVISION AI
+
+**Organization:** NEXVISION TECHNOLOGIES (PVT) LTD  
+**ORM / Engine:** Prisma 7.10.1 (`prisma.config.ts`) + PostgreSQL 16  
+
+---
+
+## 1. Migration Inventory
+
+| Migration | Scope | Additive / Destructive | Key Invariants & Triggers |
+|---|---|---|---|
+| `20261210185602_init_phase1` | Users, sessions, organizations, workspaces, roles, permissions, role_permissions, organization_memberships, provider_registry, provider_credentials, audit_logs | Additive (initial schema) | `workspaces_tenancy_xor_chk`, `roles_system_key_uidx` |
+| `20261212163359_add_phase2_conversations_metering` | Conversations, conversation_branches, messages, generations, generation_events, model_preferences, billing_usage_records, usage_analytics_daily | **Strictly Additive** (zero Phase 1 drops/modifications) | `model_preferences_workspace_default_uidx`, `billing_usage_records_immutable_update_trg` (`prevent_billing_usage_update()`) |
+| `20261212170611_add_phase3_projects_documents_artifacts` | Projects, project_members, project_documents, project_document_chunks, artifacts, artifact_versions, nullable `conversations.project_id` | **Strictly Additive** (zero Phase 1–2 drops/modifications) | `project_members_project_id_user_id_key`, `artifact_versions_artifact_id_version_number_key` |
+| `20261213064135_add_phase4_document_intelligence` | `DocumentJob`, extended `DocumentStatus` enum (`UPLOADED`, `QUEUED`, `PROCESSING`, `INDEXING`, `COMPLETED`), chunk `pageNumber` & `sectionTitle` | **Strictly Additive** | Keeps `PENDING` column default to satisfy PostgreSQL `55P04`; idempotent `jobKey` unique index |
+| `20261213064910_add_phase4_pgvector_hybrid_retrieval` | `CREATE EXTENSION IF NOT EXISTS vector`, chunk `tsv` (`tsvector`) + GIN index + backfill, `document_chunk_embeddings` | **Strictly Additive** | Partial HNSW cosine indexes (`1536`, `768`, `384`); dimension isolation enforced per model |
+| `20261213065448_add_phase4_project_memory` | `MemoryType`, `MemoryStatus`, `project_memories`, `project_memory_history` | **Strictly Additive** | Project & document foreign-key cascades (`onDelete: Cascade`) |
+
+---
+
+## 2. Migration Safety Rules
+1. Never run `prisma db push` or `prisma migrate reset` in staging or production.
+2. Always generate migrations with `npx prisma migrate dev --name <name> --create-only`, inspect `migration.sql` for destructive `DROP`/`ALTER` statements, and apply via `npx prisma migrate deploy`.
+3. Never modify or delete already-applied migration files.
+
+---
+
+## 3. Rollback & Recovery Procedures
+
+### 3.1 Pre-Migration Snapshot (Required before Production Deploy)
+```bash
+docker compose exec -T postgres pg_dump -U nexvision -d nexvision_ai -Fc > backup_pre_migrate.dump
+```
+
+### 3.2 Rolling Back Phase 2 (`20261212163359_add_phase2_conversations_metering`)
+Because Phase 2 is strictly additive, Phase 1 data remains untouched. If Phase 2 deployment must be rolled back:
+1. Drain and stop `apps/api` instances so no new writes reach Phase 2 tables.
+2. Restore from pre-migration `pg_dump` (preferred if any Phase 2 writes occurred that must be discarded) OR execute a forward-fix down-migration script removing only Phase 2 objects in reverse dependency order:
+   ```sql
+   DROP TRIGGER IF EXISTS "billing_usage_records_immutable_update_trg" ON "billing_usage_records";
+   DROP FUNCTION IF EXISTS prevent_billing_usage_update();
+   DROP TABLE IF EXISTS "usage_analytics_daily";
+   DROP TABLE IF EXISTS "billing_usage_records";
+   DROP TABLE IF EXISTS "model_preferences";
+   DROP TABLE IF EXISTS "generation_events";
+   DROP TABLE IF EXISTS "generations";
+   DROP TABLE IF EXISTS "messages";
+   DROP TABLE IF EXISTS "conversation_branches";
+   DROP TABLE IF EXISTS "conversations";
+   DROP TYPE IF EXISTS "RoutingMode";
+   DROP TYPE IF EXISTS "GenerationStatus";
+   DROP TYPE IF EXISTS "MessageStatus";
+   DROP TYPE IF EXISTS "MessageRole";
+   ```
+3. Mark the rolled-back migration via `npx prisma migrate resolve --rolled-back 20261212163359_add_phase2_conversations_metering` before re-deploying a fixed migration.
+
+### 3.3 Rolling Back Phase 3 (`20261212170611_add_phase3_projects_documents_artifacts`)
+Because Phase 3 is strictly additive, Phase 1 and Phase 2 data remain intact:
+1. Stop `apps/api` instances before reverting schema objects.
+2. Restore from pre-migration `pg_dump` OR drop only Phase 3 tables/column/enums in reverse dependency order:
+   ```sql
+   DROP TABLE IF EXISTS "artifact_versions";
+   DROP TABLE IF EXISTS "artifacts";
+   DROP TABLE IF EXISTS "project_document_chunks";
+   DROP TABLE IF EXISTS "project_documents";
+   DROP TABLE IF EXISTS "project_members";
+   ALTER TABLE "conversations" DROP COLUMN IF EXISTS "project_id";
+   DROP TABLE IF EXISTS "projects";
+   DROP TYPE IF EXISTS "ArtifactKind";
+   DROP TYPE IF EXISTS "DocumentStatus";
+   DROP TYPE IF EXISTS "ProjectRole";
+   ```
+3. Mark the rolled-back migration via `npx prisma migrate resolve --rolled-back 20261212170611_add_phase3_projects_documents_artifacts`.
+
+### 3.4 Rolling Back Phase 4 (`20261213064135` → `20261213065448`)
+All three Phase 4 migrations are additive and keep Phase 1–3 columns/data intact. Reverse order rollback:
+1. Drain API and worker containers (`nexvision-worker`, `nexvision-api`).
+2. Execute cleanup in reverse order or restore pre-migration `pg_dump`:
+   ```sql
+   DROP TABLE IF EXISTS "project_memory_history";
+   DROP TABLE IF EXISTS "project_memories";
+   DROP TYPE IF EXISTS "MemoryStatus";
+   DROP TYPE IF EXISTS "MemoryType";
+
+   DROP INDEX IF EXISTS "idx_doc_chunk_emb_hnsw_384";
+   DROP INDEX IF EXISTS "idx_doc_chunk_emb_hnsw_768";
+   DROP INDEX IF EXISTS "idx_doc_chunk_emb_hnsw_1536";
+   DROP TABLE IF EXISTS "document_chunk_embeddings";
+   DROP INDEX IF EXISTS "project_document_chunks_tsv_gin_idx";
+   ALTER TABLE "project_document_chunks" DROP COLUMN IF EXISTS "tsv";
+
+   DROP TABLE IF EXISTS "document_jobs";
+   ALTER TABLE "project_document_chunks"
+     DROP COLUMN IF EXISTS "page_number",
+     DROP COLUMN IF EXISTS "section_title";
+   ```
+   *(Note: PostgreSQL does not remove added enum values on `DocumentStatus` without recreating the enum type; existing rows stay valid.)*
+3. Mark each reverted migration via `npx prisma migrate resolve --rolled-back <migration_id>`.

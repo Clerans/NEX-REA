@@ -1,0 +1,53 @@
+# Changelog
+
+All notable changes to **NEXVISION AI** (NEXVISION TECHNOLOGIES (PVT) LTD) will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [Unreleased]
+
+### Added
+- **Phase 4 — Knowledge Intelligence, Hybrid Vector Retrieval, Project Memory & Production Hardening:**
+  - `packages/knowledge`: Pure TypeScript document security validator (`validateDocumentContentAndMime`, magic bytes, ZIP-bomb/macro/`<!ENTITY` OOXML rejection, path sanitization), page-aware PDF extraction via `unpdf` (including scanned/empty PDF detection), structured DOCX heading/table/metadata extraction via `jszip` + `mammoth`, `LocalObjectStorage`, provider-independent `EmbeddingProvider` adapters (`OpenAI`, `Gemini`, `Ollama`) backed by `ProviderVaultService` + SSRF-safe fetch, Reciprocal Rank Fusion (`computeReciprocalRankFusion`), and retrieval evaluation (`Recall@K`, `Precision@K`, `MRR`, latency).
+  - `packages/memory`: Project-scoped persistent knowledge lifecycle (`PROJECT_INSTRUCTION`, `USER_FACT`, `DOCUMENT_KNOWLEDGE`, `CONVERSATION_SUMMARY`, `PROJECT_PREFERENCE`), secret-pattern policy guard (`assertSafeMemoryContent`), expiration & version history, and token-budgeted context assembly injected via non-persisted `ephemeralSystemContext`.
+  - Additive Prisma migrations on `pgvector/pgvector:pg16`:
+    - `20261213064135_add_phase4_document_intelligence`: Extended `DocumentStatus`, `DocumentJob` table, chunk `pageNumber`/`sectionTitle`.
+    - `20261213064910_add_phase4_pgvector_hybrid_retrieval`: `pgvector` extension, `tsvector` GIN index & backfill on `project_document_chunks`, `document_chunk_embeddings` table with partial HNSW cosine indexes (`1536`, `768`, `384`).
+    - `20261213065448_add_phase4_project_memory`: `ProjectMemory` & `ProjectMemoryHistory` with cascading deletion & audit trail.
+  - Background document worker (`apps/api/src/documents/documentQueue.ts` + `apps/api/src/worker.ts`): BullMQ ingestion queue with exponential backoff retries, idempotent job keys, `UnrecoverableError` handling, Redis heartbeat (`worker:documents:heartbeat`), `/api/v1/health/worker` and `/api/v1/health/ready` dependency checks.
+  - Artifact sandbox hardening (`packages/artifacts`, `ArtifactWorkspace.tsx`): parent `4500ms` heartbeat watchdog, `30 msg/s` flood throttling, React render-loop circuit breaker (`60/sec`), `512 KB` source / `1 MB` rendered output bounds, `<meta http-equiv="refresh">` stripping, teardown/recreation UI, and `VITE_ARTIFACT_SANDBOX_ORIGIN` deployment boundary.
+  - Frontend code splitting (`apps/web`): lazy-loaded all 9 route pages, `ArtifactWorkspace`, `MarkdownRenderer`, and dynamic `@nexvision/artifacts` extraction, wrapped in `ErrorBoundary` + `Suspense`, reducing initial entry bundle by `-94.4%` (`1,148.23 kB` → `64.03 kB`; `PHASE4_PERFORMANCE_REPORT.md`).
+  - Production container & reverse proxy stack: multi-stage non-root Dockerfiles (`apps/api/Dockerfile` for `api`/`worker`/`migrate`, `apps/web/Dockerfile`), SSE-safe `nginxinc/nginx-unprivileged` proxy (`apps/web/nginx.conf`, `proxy_buffering off`), `docker-compose.prod.yml`, fail-closed production secret check (`apps/api/src/config/env.ts`), and hardened `.env.example`.
+  - Comprehensive verification & reports: `phase4-retrieval.integration.test.ts`, `phase4-memory.integration.test.ts`, `phase4-security.integration.test.ts`, extended `real-providers.test.ts`, `apps/web/e2e/phase4-e2e.ts` (Journeys 1–6), `apps/web/e2e/phase4-prod-smoke.ts` (Journey 7 Docker Compose E2E), `PHASE4_SECURITY_REPORT.md`, `PHASE4_PROVIDER_VERIFICATION.md`, `PHASE4_PERFORMANCE_REPORT.md`, and `PHASE4_IMPLEMENTATION_REPORT.md`.
+
+### Earlier (Phase 3)
+- **Phase 3 — Web Workspace (`apps/web`), Sandboxed Artifacts (`packages/artifacts`), Projects & Documents:**
+  - `packages/artifacts`: `<nvArtifact>` and rich fenced code block extractor, untrusted HTML/SVG XSS sanitizer, payload size/JSON validator, and strict null-origin `sandbox="allow-scripts"` CSP builder (`connect-src 'none'`, `frame-src 'none'`, `object-src 'none'`, `form-action 'none'`, offline Sucrase React TSX/JSX sandbox compiler).
+  - Additive Prisma migration `20261212170611_add_phase3_projects_documents_artifacts`: `projects`, `project_members`, `project_documents`, `project_document_chunks`, `artifacts`, `artifact_versions`, and nullable `conversations.project_id` with updated `docs/MIGRATIONS.md` rollback runbook.
+  - `apps/api` Phase 3 routes: project CRUD, instructions, model preferences, project-level RBAC (`OWNER`/`EDITOR`/`VIEWER`), multipart document upload (`multer`, SHA-256 checksum, UTF-8 validation, deterministic chunking, keyword citation search, honest rejection of unsupported binary PDFs/executables), document citation injection on conversation turns, conversation rename & Markdown/JSON export, and versioned artifact endpoints with isolated CSP preview response headers.
+  - `apps/web`: React 19 + Vite + TypeScript + Tailwind CSS v4 + Radix/shadcn UI + React Router v7 + TanStack Query + React Hook Form + Zod + Framer Motion workspace implementing HTTP-only cookie session auth with single-flight refresh rotation, collapsible sidebar (`Ctrl/Cmd+K` search, `Ctrl/Cmd+B` toggle), Claude-inspired SSE streaming chat (`Last-Event-ID` reconnect, `/stop` cancellation, edit/regenerate/fork branching, multimodal image + document attachments, GFM Markdown + syntax highlighting), Projects & Documents manager with live upload progress, side-by-side `ArtifactWorkspace` (`Preview | Source & Edit | History`), Model Hub & encrypted key vault UI, Usage & Cost dashboard, Account/Workspace settings, and Light/Dark themes.
+  - Comprehensive test coverage: `@nexvision/artifacts` sandbox security tests, Vitest + Testing Library component/SSE tests (`apps/web/src/web.test.tsx`), real PostgreSQL/Redis Phase 3 RBAC/document/artifact integration tests (`apps/api/src/integration/phase3.integration.test.ts`), and Chromium Playwright E2E suite (`apps/web/e2e/phase3-e2e.ts`) verifying all 6 full-stack journeys and real browser sandbox isolation.
+
+### Earlier (Phase 2)
+- **Phase 2 — Multi-Provider AI Engine, Routing, Conversations, SSE Streaming & Metering:**
+  - `packages/providers`: Canonical `AIProviderAdapter` contract, `ProviderStreamEvent` normalization, SSRF-pinned streaming `createSsrfSafeFetch`, and independent adapters for **OpenAI** (`openai`), **Anthropic** (`@anthropic-ai/sdk`), **Google Gemini** (`@google/genai`), **OpenRouter**, and **Ollama** (`ollama`) with per-adapter contract test suites.
+  - `packages/routing`: `ModelRegistry`, manual & capability-based automatic model selection (`balanced` / `cost` / `latency`), organization-level model policies, privacy-boundary fallback protection (`local` never falls back silently to cloud), `RedisCircuitBreaker` / `InMemoryCircuitBreaker`, per-model 404 availability tracking, and bounded exponential-backoff pre-stream retries.
+  - `packages/conversations`: Conversation & branch management (`buildThreadPath`, edit/regeneration branching), `ConversationOrchestrator` with idempotency deduplication and HTTP-decoupled generation lifecycle, SSE frame formatter, and `MeteringService` using exact `BigInt` pico-USD arithmetic.
+  - Additive Prisma migration `20261212163359_add_phase2_conversations_metering`: `conversations`, `conversation_branches`, `messages`, `generations`, `generation_events`, `model_preferences`, immutable `billing_usage_records` (with `billing_usage_records_immutable_update_trg` PostgreSQL trigger), and separate `usage_analytics_daily`.
+  - `apps/api` Phase 2 routes: `/api/v1/workspaces/:workspaceId/conversations`, `/api/v1/conversations/:id`, `POST /api/v1/conversations/:id/messages` (SSE + JSON), `POST /api/v1/conversations/:id/branch`, `GET /api/v1/generations/:id/events` (`Last-Event-ID` reconnect), `POST /api/v1/generations/:id/stop`, `/api/v1/workspaces/:workspaceId/models`, `/api/v1/workspaces/:workspaceId/model-preferences`, and `/api/v1/workspaces/:workspaceId/usage`.
+  - `docs/MIGRATIONS.md`: Additive migration safety and rollback/recovery runbook.
+
+### Earlier (Phase 1)
+  - `packages/observability`: Pino structured logger with comprehensive credential redaction (`DEFAULT_REDACT_PATHS`), sanitized correlation ID resolution (`resolveCorrelationId`), safe error normalization (`normalizeError` covering `AppError`, Zod, and Prisma codes), and latency-timed health probes (`runHealthChecks`).
+  - `packages/shared` security primitives: `scrypt` password hashing (`hashPassword`, `verifyPassword`), `AES-256-GCM` two-tier DEK/KEK envelope encryption (`EnvelopeVault`, `LocalMasterKeyKmsProvider`, `KmsProvider` cloud KMS boundary, `maskSecret`), and SSRF validation/pinning (`validateExternalUrl`, `safeFetchWithSsrf`, `isBlockedIpAddress`).
+  - PostgreSQL + Prisma 7.10.1 foundational schema (`prisma/schema.prisma`, `prisma.config.ts`) and initial SQL migration (`20261210185602_init_phase1`) covering `users`, `sessions`, `organizations`, `workspaces` (with `workspaces_tenancy_xor_chk` DB constraint), `roles`, `permissions`, `role_permissions`, `organization_memberships`, `provider_registry`, `provider_credentials`, and `audit_logs`.
+  - `apps/api`: Express 5 modular API with Helmet CSP, strict CORS, Redis sliding-window rate limiting, Redis login brute-force lockout, stateful session authentication, refresh-token rotation with reuse detection, personal/organization RBAC middleware, encrypted provider key vault routes, `/api/v1/health/live` + `/ready`, and graceful shutdown.
+  - `docs/SECURITY.md`: Phase 1 security model, cryptographic architecture, and threat-boundary assumptions.
+  - Unit, security regression, and real PostgreSQL/Redis integration tests (`7` test files, `25`+ assertions).
+
+### Earlier (Phase 0)
+- `docs/REPOSITORY_AUDIT.md`: Complete workspace, toolchain, `Clerans/rea` fork, and local REA MCP/CLI audit.
+- `docs/ARCHITECTURE.md`: PRD summary, modular monorepo architecture, PostgreSQL/Prisma & Redis schema, `/api/v1` + SSE contracts, security model, observability, and test strategy.
+- `docs/IMPLEMENTATION_PLAN.md`: Phased implementation roadmap (Phases 0–6) with verification exit gates.
+- `docs/REA_PUBLIC_UI_EVIDENCE.md`: REA MCP investigation evidence and limitations from publicly accessible Claude product pages.
+- Phase 0 repository bootstrap: `AGENTS.md`, `PROGRESS.md`, `.gitignore`, `.gitattributes`, `.editorconfig`, `.env.example`, `docker-compose.yml` (PostgreSQL 16 on `:5434`, Redis 7 on `:6380`), root npm workspace `package.json`, `tsconfig.base.json`, `vitest.config.ts`, and initial `@nexvision/shared` package (`Result`/`AppError` algebra + tests).

@@ -1,0 +1,27 @@
+{
+  "name": "@nexvision/knowledge",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc"
+  },
+  "dependencies": {
+    "@nexvision/observability": "0.1.0",
+    "@nexvision/providers": "0.1.0",
+    "@nexvision/shared": "0.1.0",
+    "jszip": "^3.10.2",
+    "mammoth": "^1.13.1",
+    "unpdf": "^3.1.0"
+  }
+}

@@ -1,0 +1,143 @@
+import { Suspense, lazy } from "react";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { AuthProvider } from "@/lib/auth";
+import { ThemeProvider } from "@/lib/theme";
+import { ToastProvider } from "@/lib/toast";
+import { AppShell } from "@/components/AppShell";
+import { ErrorBoundary, RouteLoadingFallback } from "@/components/ErrorBoundary";
+import { ProtectedRoute } from "@/components/ProtectedRoute";
+
+const LoginPage = lazy(() => import("@/pages/LoginPage").then((m) => ({ default: m.LoginPage })));
+const RegisterPage = lazy(() =>
+  import("@/pages/RegisterPage").then((m) => ({ default: m.RegisterPage })),
+);
+const ChatWorkspacePage = lazy(() =>
+  import("@/pages/ChatWorkspacePage").then((m) => ({ default: m.ChatWorkspacePage })),
+);
+const ProjectsPage = lazy(() =>
+  import("@/pages/ProjectsPage").then((m) => ({ default: m.ProjectsPage })),
+);
+const ProjectDetailPage = lazy(() =>
+  import("@/pages/ProjectDetailPage").then((m) => ({ default: m.ProjectDetailPage })),
+);
+const ArtifactsLibraryPage = lazy(() =>
+  import("@/pages/ArtifactsLibraryPage").then((m) => ({ default: m.ArtifactsLibraryPage })),
+);
+const ModelHubPage = lazy(() =>
+  import("@/pages/ModelHubPage").then((m) => ({ default: m.ModelHubPage })),
+);
+const UsagePage = lazy(() => import("@/pages/UsagePage").then((m) => ({ default: m.UsagePage })));
+const AccountSettingsPage = lazy(() =>
+  import("@/pages/AccountSettingsPage").then((m) => ({ default: m.AccountSettingsPage })),
+);
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: 1,
+      staleTime: 10_000,
+      refetchOnWindowFocus: false,
+    },
+  },
+});
+
+export function App() {
+  return (
+    <ThemeProvider>
+      <QueryClientProvider client={queryClient}>
+        <ToastProvider>
+          <AuthProvider>
+            <BrowserRouter>
+              <ErrorBoundary>
+                <Suspense fallback={<RouteLoadingFallback />}>
+                  <Routes>
+                    <Route path="/login" element={<LoginPage />} />
+                    <Route path="/register" element={<RegisterPage />} />
+
+                    <Route
+                      path="/"
+                      element={
+                        <ProtectedRoute>
+                          <AppShell />
+                        </ProtectedRoute>
+                      }
+                    >
+                      <Route
+                        index
+                        element={
+                          <Suspense fallback={<RouteLoadingFallback label="Loading chat..." />}>
+                            <ChatWorkspacePage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="c/:conversationId"
+                        element={
+                          <Suspense fallback={<RouteLoadingFallback label="Loading thread..." />}>
+                            <ChatWorkspacePage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="projects"
+                        element={
+                          <Suspense fallback={<RouteLoadingFallback label="Loading projects..." />}>
+                            <ProjectsPage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="projects/:projectId"
+                        element={
+                          <Suspense fallback={<RouteLoadingFallback label="Loading project..." />}>
+                            <ProjectDetailPage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="artifacts"
+                        element={
+                          <Suspense fallback={<RouteLoadingFallback label="Loading artifacts..." />}>
+                            <ArtifactsLibraryPage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="models"
+                        element={
+                          <Suspense fallback={<RouteLoadingFallback label="Loading Model Hub..." />}>
+                            <ModelHubPage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="usage"
+                        element={
+                          <Suspense fallback={<RouteLoadingFallback label="Loading usage ledger..." />}>
+                            <UsagePage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="settings"
+                        element={
+                          <Suspense fallback={<RouteLoadingFallback label="Loading settings..." />}>
+                            <AccountSettingsPage />
+                          </Suspense>
+                        }
+                      />
+                    </Route>
+
+                    <Route path="*" element={<Navigate to="/" replace />} />
+                  </Routes>
+                </Suspense>
+              </ErrorBoundary>
+            </BrowserRouter>
+          </AuthProvider>
+        </ToastProvider>
+      </QueryClientProvider>
+    </ThemeProvider>
+  );
+}
+export default App;
