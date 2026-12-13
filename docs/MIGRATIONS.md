@@ -96,3 +96,38 @@ All three Phase 4 migrations are additive and keep Phase 1–3 columns/data inta
    ```
    *(Note: PostgreSQL does not remove added enum values on `DocumentStatus` without recreating the enum type; existing rows stay valid.)*
 3. Mark each reverted migration via `npx prisma migrate resolve --rolled-back <migration_id>`.
+
+### 3.5 Rolling Back Phase 5 (`20261213084146_add_phase5_tools_mcp_agents`)
+Phase 5 is strictly additive across 16 tables and 10 enum types and does not alter Phase 1–4 tables or records. Reverse order rollback:
+1. Drain API and worker containers (`nexvision-api`, `nexvision-worker`).
+2. Drop Phase 5 tables and enums in reverse foreign-key dependency order inside a transaction or restore pre-migration `pg_dump`:
+   ```sql
+   DROP TABLE IF EXISTS "approval_decisions";
+   DROP TABLE IF EXISTS "tool_approvals";
+   DROP TABLE IF EXISTS "tool_execution_events";
+   DROP TABLE IF EXISTS "tool_executions";
+   DROP TABLE IF EXISTS "agent_run_events";
+   DROP TABLE IF EXISTS "agent_steps";
+   DROP TABLE IF EXISTS "agent_execution_budgets";
+   DROP TABLE IF EXISTS "agent_runs";
+   DROP TABLE IF EXISTS "tool_permissions";
+   DROP TABLE IF EXISTS "organization_tool_policies";
+   DROP TABLE IF EXISTS "workspace_tool_policies";
+   DROP TABLE IF EXISTS "tool_definitions";
+   DROP TABLE IF EXISTS "mcp_tools";
+   DROP TABLE IF EXISTS "mcp_connections";
+   DROP TABLE IF EXISTS "mcp_server_credentials";
+   DROP TABLE IF EXISTS "mcp_servers";
+
+   DROP TYPE IF EXISTS "AgentRunStatus";
+   DROP TYPE IF EXISTS "ToolApprovalStatus";
+   DROP TYPE IF EXISTS "ToolExecutionStatus";
+   DROP TYPE IF EXISTS "ToolPolicyEffect";
+   DROP TYPE IF EXISTS "ToolPermissionPolicy";
+   DROP TYPE IF EXISTS "ToolExecutionMode";
+   DROP TYPE IF EXISTS "ToolRiskLevel";
+   DROP TYPE IF EXISTS "ToolSource";
+   DROP TYPE IF EXISTS "McpServerStatus";
+   DROP TYPE IF EXISTS "McpTransportType";
+   ```
+3. Mark the rolled-back migration via `npx prisma migrate resolve --rolled-back 20261213084146_add_phase5_tools_mcp_agents`.

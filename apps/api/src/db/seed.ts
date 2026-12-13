@@ -18,6 +18,14 @@ export const PERMISSIONS = [
   { key: "project:delete", description: "Delete or archive projects and documents" },
   { key: "artifact:read", description: "Read versioned workspace and conversation artifacts" },
   { key: "artifact:write", description: "Create and update artifact versions" },
+  { key: "tool:read", description: "List workspace tools and policies" },
+  { key: "tool:execute", description: "Execute policy-authorized tools" },
+  { key: "tool:manage", description: "Configure workspace tool permissions and risk overrides" },
+  { key: "mcp:read", description: "View configured MCP servers and discovered tools" },
+  { key: "mcp:manage", description: "Configure, connect, disconnect, and delete MCP servers" },
+  { key: "agent:read", description: "View agent runs, execution steps, and history" },
+  { key: "agent:run", description: "Start, resume, and cancel bounded agent runs" },
+  { key: "approval:decide", description: "Approve or reject pending human-in-the-loop tool approvals" },
 ] as const;
 
 export type PermissionKey = (typeof PERMISSIONS)[number]["key"];
@@ -42,6 +50,14 @@ export const SYSTEM_ROLE_PERMISSIONS: Record<"OWNER" | "ADMIN" | "MEMBER" | "VIE
     "project:delete",
     "artifact:read",
     "artifact:write",
+    "tool:read",
+    "tool:execute",
+    "tool:manage",
+    "mcp:read",
+    "mcp:manage",
+    "agent:read",
+    "agent:run",
+    "approval:decide",
   ],
   MEMBER: [
     "workspace:read",
@@ -54,8 +70,24 @@ export const SYSTEM_ROLE_PERMISSIONS: Record<"OWNER" | "ADMIN" | "MEMBER" | "VIE
     "project:write",
     "artifact:read",
     "artifact:write",
+    "tool:read",
+    "tool:execute",
+    "mcp:read",
+    "agent:read",
+    "agent:run",
+    "approval:decide",
   ],
-  VIEWER: ["workspace:read", "org:read", "conversation:read", "usage:read", "project:read", "artifact:read"],
+  VIEWER: [
+    "workspace:read",
+    "org:read",
+    "conversation:read",
+    "usage:read",
+    "project:read",
+    "artifact:read",
+    "tool:read",
+    "mcp:read",
+    "agent:read",
+  ],
 };
 
 export const PROVIDER_CATALOG = [

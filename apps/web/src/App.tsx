@@ -31,6 +31,14 @@ const UsagePage = lazy(() => import("@/pages/UsagePage").then((m) => ({ default:
 const AccountSettingsPage = lazy(() =>
   import("@/pages/AccountSettingsPage").then((m) => ({ default: m.AccountSettingsPage })),
 );
+const AgentsPage = lazy(() => import("@/pages/AgentsPage").then((m) => ({ default: m.AgentsPage })));
+const McpServersPage = lazy(() =>
+  import("@/pages/McpServersPage").then((m) => ({ default: m.McpServersPage })),
+);
+const ToolsPage = lazy(() => import("@/pages/ToolsPage").then((m) => ({ default: m.ToolsPage })));
+const ApprovalsPage = lazy(() =>
+  import("@/pages/ApprovalsPage").then((m) => ({ default: m.ApprovalsPage })),
+);
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -124,6 +132,38 @@ export function App() {
                         element={
                           <Suspense fallback={<RouteLoadingFallback label="Loading settings..." />}>
                             <AccountSettingsPage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="agents"
+                        element={
+                          <Suspense fallback={<RouteLoadingFallback label="Loading agents..." />}>
+                            <AgentsPage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="mcp"
+                        element={
+                          <Suspense fallback={<RouteLoadingFallback label="Loading MCP servers..." />}>
+                            <McpServersPage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="tools"
+                        element={
+                          <Suspense fallback={<RouteLoadingFallback label="Loading tools..." />}>
+                            <ToolsPage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="approvals"
+                        element={
+                          <Suspense fallback={<RouteLoadingFallback label="Loading approvals..." />}>
+                            <ApprovalsPage />
                           </Suspense>
                         }
                       />

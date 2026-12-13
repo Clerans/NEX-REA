@@ -20,3 +20,4 @@ export {
   type SsrfValidationOptions,
   type ValidatedUrlResult,
 } from "./security/ssrf.js";
+export { createSsrfSafeFetch, type SsrfFetchPolicy } from "./security/ssrfFetch.js";

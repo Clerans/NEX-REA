@@ -92,6 +92,84 @@ enum MemoryStatus {
   ARCHIVED
 }
 
+enum McpTransportType {
+  STREAMABLE_HTTP
+  STDIO
+}
+
+enum McpServerStatus {
+  DISCONNECTED
+  CONNECTING
+  CONNECTED
+  ERROR
+}
+
+enum ToolSource {
+  BUILTIN
+  MCP
+}
+
+enum ToolRiskLevel {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum ToolExecutionMode {
+  SYNC
+  WORKER
+  MCP
+}
+
+enum ToolPermissionPolicy {
+  AUTO
+  ASK
+  DENY
+}
+
+enum ToolPolicyEffect {
+  ALLOW
+  REQUIRE_APPROVAL
+  DENY
+}
+
+enum ToolExecutionStatus {
+  REQUESTED
+  VALIDATING
+  AWAITING_APPROVAL
+  AUTHORIZED
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+  TIMED_OUT
+  DENIED
+  EXPIRED
+}
+
+enum ToolApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+  CANCELLED
+}
+
+enum AgentRunStatus {
+  CREATED
+  PLANNING
+  RUNNING
+  WAITING_FOR_APPROVAL
+  WAITING_FOR_TOOL
+  COMPLETED
+  FAILED
+  CANCELLED
+  TIMED_OUT
+  BUDGET_EXCEEDED
+}
+
 model User {
   id           String    @id @default(uuid()) @db.Uuid
   email        String    @unique @db.VarChar(320)
@@ -118,6 +196,12 @@ model User {
   uploadedDocuments       ProjectDocument[]        @relation("DocumentUploader")
   createdArtifacts        Artifact[]               @relation("ArtifactCreator")
   createdArtifactVersions ArtifactVersion[]        @relation("ArtifactVersionCreator")
+  createdMcpServers       McpServer[]              @relation("McpServerCreator")
+  agentRuns               AgentRun[]               @relation("AgentRunCreator")
+  toolExecutions          ToolExecution[]          @relation("ToolExecutionRequester")
+  toolApprovalsRequested  ToolApproval[]           @relation("ToolApprovalRequester")
+  approvalDecisions       ApprovalDecision[]       @relation("ApprovalDecisionActor")
+  toolPermissionsGranted  ToolPermission[]         @relation("ToolPermissionGranter")
 
   @@map("users")
 }
@@ -158,6 +242,8 @@ model Organization {
   roles       Role[]
   auditLogs   AuditLog[]
   modelPreferences ModelPreference[]
+  mcpServers       McpServer[]
+  toolPolicies     OrganizationToolPolicy[]
 
   @@index([createdById])
   @@map("organizations")
@@ -184,6 +270,12 @@ model Workspace {
   projects            Project[]
   documents           ProjectDocument[]
   artifacts           Artifact[]
+  mcpServers          McpServer[]
+  workspaceToolPolicies WorkspaceToolPolicy[]
+  toolPermissions     ToolPermission[]
+  toolExecutions      ToolExecution[]
+  toolApprovals       ToolApproval[]
+  agentRuns           AgentRun[]
 
   @@index([ownerUserId])
   @@index([organizationId])
@@ -752,4 +844,373 @@ model ProjectMemoryHistory {
   @@unique([memoryId, version])
   @@index([memoryId, version])
   @@map("project_memory_history")
+}
+
+model McpServer {
+  id              String           @id @default(uuid()) @db.Uuid
+  workspaceId     String           @map("workspace_id") @db.Uuid
+  organizationId  String?          @map("organization_id") @db.Uuid
+  name            String           @db.VarChar(120)
+  description     String?          @db.VarChar(500)
+  transportType   McpTransportType @map("transport_type")
+  endpointUrl     String?          @map("endpoint_url") @db.VarChar(1024)
+  command         String?          @db.VarChar(512)
+  argsJson        Json?            @map("args_json")
+  envKeysJson     Json?            @map("env_keys_json")
+  allowLocalhost  Boolean          @default(false) @map("allow_localhost")
+  enabled         Boolean          @default(true)
+  status          McpServerStatus  @default(DISCONNECTED)
+  lastError       String?          @map("last_error")
+  lastConnectedAt DateTime?        @map("last_connected_at")
+  createdById     String           @map("created_by_id") @db.Uuid
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+
+  workspace    Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  organization Organization?         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy    User                  @relation("McpServerCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  credentials  McpServerCredential[]
+  connections  McpConnection[]
+  tools        McpToolRegistration[]
+
+  @@unique([workspaceId, name])
+  @@index([workspaceId, enabled, status])
+  @@map("mcp_servers")
+}
+
+model McpServerCredential {
+  id              String    @id @default(uuid()) @db.Uuid
+  serverId        String    @map("server_id") @db.Uuid
+  workspaceId     String    @map("workspace_id") @db.Uuid
+  authType        String    @default("BEARER") @map("auth_type") @db.VarChar(40)
+  kmsProvider     String    @map("kms_provider") @db.VarChar(64)
+  kmsKeyId        String    @map("kms_key_id") @db.VarChar(256)
+  keyVersion      Int       @map("key_version")
+  encryptedDek    String    @map("encrypted_dek")
+  dekIv           String    @map("dek_iv") @db.VarChar(64)
+  dekAuthTag      String    @map("dek_auth_tag") @db.VarChar(64)
+  encryptedSecret String    @map("encrypted_secret")
+  secretIv        String    @map("secret_iv") @db.VarChar(64)
+  secretAuthTag   String    @map("secret_auth_tag") @db.VarChar(64)
+  keyMask         String    @map("key_mask") @db.VarChar(32)
+  expiresAt       DateTime? @map("expires_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  server McpServer @relation(fields: [serverId], references: [id], onDelete: Cascade)
+
+  @@unique([serverId, authType])
+  @@index([workspaceId])
+  @@map("mcp_server_credentials")
+}
+
+model McpConnection {
+  id               String          @id @default(uuid()) @db.Uuid
+  serverId         String          @map("server_id") @db.Uuid
+  status           McpServerStatus
+  serverName       String?         @map("server_name") @db.VarChar(160)
+  serverVersion    String?         @map("server_version") @db.VarChar(64)
+  capabilitiesJson Json?           @map("capabilities_json")
+  error            String?
+  connectedAt      DateTime        @default(now()) @map("connected_at")
+  disconnectedAt   DateTime?       @map("disconnected_at")
+
+  server McpServer @relation(fields: [serverId], references: [id], onDelete: Cascade)
+
+  @@index([serverId, connectedAt])
+  @@map("mcp_connections")
+}
+
+model McpToolRegistration {
+  id                 String        @id @default(uuid()) @db.Uuid
+  serverId           String        @map("server_id") @db.Uuid
+  workspaceId        String        @map("workspace_id") @db.Uuid
+  externalName       String        @map("external_name") @db.VarChar(160)
+  normalizedToolKey  String        @map("normalized_tool_key") @db.VarChar(220)
+  description        String
+  inputSchemaJson    Json          @map("input_schema_json")
+  outputSchemaJson   Json?         @map("output_schema_json")
+  annotationsJson    Json?         @map("annotations_json")
+  assignedRiskLevel  ToolRiskLevel @map("assigned_risk_level")
+  isPresent          Boolean       @default(true) @map("is_present")
+  discoveredAt       DateTime      @default(now()) @map("discovered_at")
+  lastSeenAt         DateTime      @default(now()) @map("last_seen_at")
+
+  server McpServer @relation(fields: [serverId], references: [id], onDelete: Cascade)
+
+  @@unique([serverId, externalName])
+  @@index([workspaceId, isPresent])
+  @@map("mcp_tools")
+}
+
+model ToolDefinitionRecord {
+  id              String               @id @default(uuid()) @db.Uuid
+  toolKey         String               @unique @map("tool_key") @db.VarChar(220)
+  workspaceId     String?              @map("workspace_id") @db.Uuid
+  mcpServerId     String?              @map("mcp_server_id") @db.Uuid
+  source          ToolSource
+  name            String               @db.VarChar(160)
+  description     String
+  version         String               @db.VarChar(32)
+  category        String               @db.VarChar(64)
+  riskLevel       ToolRiskLevel        @map("risk_level")
+  executionMode   ToolExecutionMode    @map("execution_mode")
+  defaultPolicy   ToolPermissionPolicy @map("default_policy")
+  timeoutMs       Int                  @default(15000) @map("timeout_ms")
+  enabled         Boolean              @default(true)
+  inputSchemaJson Json                 @map("input_schema_json")
+  outputSchemaJson Json?               @map("output_schema_json")
+  createdAt       DateTime             @default(now()) @map("created_at")
+  updatedAt       DateTime             @updatedAt @map("updated_at")
+
+  @@index([workspaceId, enabled])
+  @@index([mcpServerId])
+  @@map("tool_definitions")
+}
+
+model WorkspaceToolPolicy {
+  id             String               @id @default(uuid()) @db.Uuid
+  workspaceId    String               @map("workspace_id") @db.Uuid
+  toolKey        String               @map("tool_key") @db.VarChar(220)
+  enabled        Boolean              @default(true)
+  policyOverride ToolPermissionPolicy @default(ASK) @map("policy_override")
+  riskOverride   ToolRiskLevel?       @map("risk_override")
+  maxTimeoutMs   Int?                 @map("max_timeout_ms")
+  policyVersion  Int                  @default(1) @map("policy_version")
+  updatedAt      DateTime             @updatedAt @map("updated_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, toolKey])
+  @@index([workspaceId])
+  @@map("workspace_tool_policies")
+}
+
+model OrganizationToolPolicy {
+  id             String           @id @default(uuid()) @db.Uuid
+  organizationId String           @map("organization_id") @db.Uuid
+  toolKeyPattern String           @map("tool_key_pattern") @db.VarChar(220)
+  enabled        Boolean          @default(true)
+  effect         ToolPolicyEffect @default(REQUIRE_APPROVAL)
+  minRiskLevel   ToolRiskLevel?   @map("min_risk_level")
+  policyVersion  Int              @default(1) @map("policy_version")
+  updatedAt      DateTime         @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, toolKeyPattern])
+  @@index([organizationId])
+  @@map("organization_tool_policies")
+}
+
+model ToolPermission {
+  id          String   @id @default(uuid()) @db.Uuid
+  workspaceId String   @map("workspace_id") @db.Uuid
+  projectId   String?  @map("project_id") @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  toolKey     String   @map("tool_key") @db.VarChar(220)
+  effect      String   @db.VarChar(24)
+  grantedById String   @map("granted_by_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  grantedBy User      @relation("ToolPermissionGranter", fields: [grantedById], references: [id], onDelete: Restrict)
+
+  @@unique([workspaceId, projectId, userId, toolKey])
+  @@index([workspaceId, userId])
+  @@map("tool_permissions")
+}
+
+model AgentRun {
+  id                String         @id @default(uuid()) @db.Uuid
+  workspaceId       String         @map("workspace_id") @db.Uuid
+  organizationId    String?        @map("organization_id") @db.Uuid
+  projectId         String?        @map("project_id") @db.Uuid
+  conversationId    String?        @map("conversation_id") @db.Uuid
+  createdById       String         @map("created_by_id") @db.Uuid
+  idempotencyKey    String         @map("idempotency_key") @db.VarChar(128)
+  taskPrompt        String         @map("task_prompt")
+  status            AgentRunStatus @default(CREATED)
+  providerSlug      String?        @map("provider_slug") @db.VarChar(64)
+  modelId           String?        @map("model_id") @db.VarChar(200)
+  currentStep       Int            @default(0) @map("current_step")
+  finalResponse     String?        @map("final_response")
+  stateSnapshotJson Json?          @map("state_snapshot_json")
+  errorCode         String?        @map("error_code") @db.VarChar(64)
+  errorMessage      String?        @map("error_message")
+  startedAt         DateTime?      @map("started_at")
+  completedAt       DateTime?      @map("completed_at")
+  createdAt         DateTime       @default(now()) @map("created_at")
+  updatedAt         DateTime       @updatedAt @map("updated_at")
+
+  workspace      Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy      User                  @relation("AgentRunCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  budget         AgentExecutionBudget?
+  steps          AgentStep[]
+  events         AgentRunEvent[]
+  toolExecutions ToolExecution[]
+  approvals      ToolApproval[]
+
+  @@unique([workspaceId, idempotencyKey])
+  @@index([workspaceId, status, updatedAt])
+  @@index([projectId, createdAt])
+  @@map("agent_runs")
+}
+
+model AgentExecutionBudget {
+  id                 String   @id @default(uuid()) @db.Uuid
+  runId              String   @unique @map("run_id") @db.Uuid
+  maxSteps           Int      @map("max_steps")
+  usedSteps          Int      @default(0) @map("used_steps")
+  maxToolCalls       Int      @map("max_tool_calls")
+  usedToolCalls      Int      @default(0) @map("used_tool_calls")
+  maxModelCalls      Int      @map("max_model_calls")
+  usedModelCalls     Int      @default(0) @map("used_model_calls")
+  maxRuntimeMs       Int      @map("max_runtime_ms")
+  maxToolRuntimeMs   Int      @map("max_tool_runtime_ms")
+  maxInputTokens     Int      @map("max_input_tokens")
+  usedInputTokens    Int      @default(0) @map("used_input_tokens")
+  maxOutputTokens    Int      @map("max_output_tokens")
+  usedOutputTokens   Int      @default(0) @map("used_output_tokens")
+  maxCostPicoUsd     BigInt   @map("max_cost_pico_usd")
+  usedCostPicoUsd    BigInt   @default(0) @map("used_cost_pico_usd")
+  maxToolOutputBytes Int      @map("max_tool_output_bytes")
+  maxContextTokens   Int      @map("max_context_tokens")
+  maxConcurrentRuns  Int      @map("max_concurrent_runs")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  run AgentRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@map("agent_execution_budgets")
+}
+
+model AgentStep {
+  id              String   @id @default(uuid()) @db.Uuid
+  runId           String   @map("run_id") @db.Uuid
+  stepIndex       Int      @map("step_index")
+  stepType        String   @map("step_type") @db.VarChar(64)
+  status          String   @db.VarChar(40)
+  modelCallsUsed  Int      @default(0) @map("model_calls_used")
+  inputTokens     Int      @default(0) @map("input_tokens")
+  outputTokens    Int      @default(0) @map("output_tokens")
+  toolExecutionId String?  @map("tool_execution_id") @db.Uuid
+  approvalId      String?  @map("approval_id") @db.Uuid
+  payloadJson     Json     @map("payload_json")
+  durationMs      Int      @default(0) @map("duration_ms")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  run AgentRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@index([runId, stepIndex])
+  @@map("agent_steps")
+}
+
+model AgentRunEvent {
+  id          String   @id @default(uuid()) @db.Uuid
+  runId       String   @map("run_id") @db.Uuid
+  sequence    Int
+  eventType   String   @map("event_type") @db.VarChar(64)
+  payloadJson Json     @map("payload_json")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  run AgentRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, sequence])
+  @@index([runId, createdAt])
+  @@map("agent_run_events")
+}
+
+model ToolExecution {
+  id             String              @id @default(uuid()) @db.Uuid
+  workspaceId    String              @map("workspace_id") @db.Uuid
+  organizationId String?             @map("organization_id") @db.Uuid
+  projectId      String?             @map("project_id") @db.Uuid
+  agentRunId     String?             @map("agent_run_id") @db.Uuid
+  conversationId String?             @map("conversation_id") @db.Uuid
+  requestedById  String              @map("requested_by_id") @db.Uuid
+  toolKey        String              @map("tool_key") @db.VarChar(220)
+  mcpServerId    String?             @map("mcp_server_id") @db.Uuid
+  approvalId     String?             @map("approval_id") @db.Uuid
+  idempotencyKey String              @map("idempotency_key") @db.VarChar(160)
+  status         ToolExecutionStatus @default(REQUESTED)
+  inputJson      Json                @map("input_json")
+  outputJson     Json?               @map("output_json")
+  errorCode      String?             @map("error_code") @db.VarChar(64)
+  errorMessage   String?
+  durationMs     Int?                @map("duration_ms")
+  startedAt      DateTime?           @map("started_at")
+  completedAt    DateTime?           @map("completed_at")
+  createdAt      DateTime            @default(now()) @map("created_at")
+  updatedAt      DateTime            @updatedAt @map("updated_at")
+
+  workspace   Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  agentRun    AgentRun?            @relation(fields: [agentRunId], references: [id], onDelete: SetNull)
+  requestedBy User                 @relation("ToolExecutionRequester", fields: [requestedById], references: [id], onDelete: Restrict)
+  events      ToolExecutionEvent[]
+
+  @@unique([workspaceId, idempotencyKey])
+  @@index([agentRunId, createdAt])
+  @@index([workspaceId, status])
+  @@map("tool_executions")
+}
+
+model ToolExecutionEvent {
+  id          String   @id @default(uuid()) @db.Uuid
+  executionId String   @map("execution_id") @db.Uuid
+  status      String   @db.VarChar(40)
+  payloadJson Json     @map("payload_json")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  execution ToolExecution @relation(fields: [executionId], references: [id], onDelete: Cascade)
+
+  @@index([executionId, createdAt])
+  @@map("tool_execution_events")
+}
+
+model ToolApproval {
+  id              String             @id @default(uuid()) @db.Uuid
+  workspaceId     String             @map("workspace_id") @db.Uuid
+  agentRunId      String?            @map("agent_run_id") @db.Uuid
+  toolExecutionId String             @map("tool_execution_id") @db.Uuid
+  requestedById   String             @map("requested_by_id") @db.Uuid
+  toolKey         String             @map("tool_key") @db.VarChar(220)
+  toolName        String             @map("tool_name") @db.VarChar(160)
+  mcpServerId     String?            @map("mcp_server_id") @db.Uuid
+  riskLevel       ToolRiskLevel      @map("risk_level")
+  argumentsJson   Json               @map("arguments_json")
+  actionSummary   String             @map("action_summary") @db.VarChar(400)
+  expectedImpact  String             @map("expected_impact") @db.VarChar(500)
+  requestHash     String             @map("request_hash") @db.VarChar(128)
+  policyVersion   Int                @map("policy_version")
+  status          ToolApprovalStatus @default(PENDING)
+  expiresAt       DateTime           @map("expires_at")
+  decidedAt       DateTime?          @map("decided_at")
+  createdAt       DateTime           @default(now()) @map("created_at")
+  updatedAt       DateTime           @updatedAt @map("updated_at")
+
+  workspace   Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  agentRun    AgentRun?          @relation(fields: [agentRunId], references: [id], onDelete: Cascade)
+  requestedBy User               @relation("ToolApprovalRequester", fields: [requestedById], references: [id], onDelete: Restrict)
+  decisions   ApprovalDecision[]
+
+  @@index([workspaceId, status, expiresAt])
+  @@index([agentRunId, status])
+  @@map("tool_approvals")
+}
+
+model ApprovalDecision {
+  id            String   @id @default(uuid()) @db.Uuid
+  approvalId    String   @map("approval_id") @db.Uuid
+  decidedById   String   @map("decided_by_id") @db.Uuid
+  decision      String   @db.VarChar(24)
+  reason        String?  @db.VarChar(400)
+  ipAddress     String?  @map("ip_address") @db.VarChar(64)
+  correlationId String   @map("correlation_id") @db.VarChar(128)
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  approval  ToolApproval @relation(fields: [approvalId], references: [id], onDelete: Cascade)
+  decidedBy User         @relation("ApprovalDecisionActor", fields: [decidedById], references: [id], onDelete: Restrict)
+
+  @@index([approvalId, createdAt])
+  @@map("approval_decisions")
 }

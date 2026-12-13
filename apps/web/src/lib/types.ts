@@ -250,3 +250,130 @@ export interface UsageResponse {
     readonly totalEstimatedUsd: string;
   }>;
 }
+
+export interface McpServerItem {
+  readonly id: string;
+  readonly workspaceId: string;
+  readonly name: string;
+  readonly description: string | null;
+  readonly transportType: "STREAMABLE_HTTP" | "STDIO";
+  readonly endpointUrl: string | null;
+  readonly command: string | null;
+  readonly args: readonly string[];
+  readonly allowLocalhost: boolean;
+  readonly enabled: boolean;
+  readonly status: "DISCONNECTED" | "CONNECTING" | "CONNECTED" | "ERROR";
+  readonly lastError: string | null;
+  readonly lastConnectedAt: string | null;
+  readonly toolCount: number;
+  readonly credentials: ReadonlyArray<{
+    readonly id: string;
+    readonly authType: string;
+    readonly keyMask: string;
+  }>;
+}
+
+export interface McpDiscoveredToolItem {
+  readonly id: string;
+  readonly serverId: string;
+  readonly externalName: string;
+  readonly normalizedToolKey: string;
+  readonly description: string;
+  readonly assignedRiskLevel: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+  readonly inputSchemaJson: Record<string, unknown>;
+}
+
+export interface WorkspaceToolItem {
+  readonly id: string;
+  readonly name: string;
+  readonly description: string;
+  readonly category: string;
+  readonly source: "BUILTIN" | "MCP";
+  readonly mcpServerId: string | null;
+  readonly riskLevel: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+  readonly effectiveRiskLevel: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+  readonly defaultPolicy: "AUTO" | "ASK" | "DENY";
+  readonly effectiveDecision: "AUTO" | "ASK" | "DENY";
+  readonly decisionReason: string;
+  readonly policyVersion: number;
+  readonly timeoutMs: number;
+  readonly enabled: boolean;
+}
+
+export interface ToolApprovalItem {
+  readonly id: string;
+  readonly workspaceId: string;
+  readonly agentRunId: string | null;
+  readonly toolExecutionId: string;
+  readonly toolKey: string;
+  readonly toolName: string;
+  readonly mcpServerId: string | null;
+  readonly riskLevel: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+  readonly argumentsJson: Record<string, unknown>;
+  readonly actionSummary: string;
+  readonly expectedImpact: string;
+  readonly requestHash: string;
+  readonly policyVersion: number;
+  readonly status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "CANCELLED";
+  readonly expiresAt: string;
+  readonly decidedAt: string | null;
+  readonly createdAt: string;
+}
+
+export interface AgentRunItem {
+  readonly id: string;
+  readonly workspaceId: string;
+  readonly projectId: string | null;
+  readonly taskPrompt: string;
+  readonly status: string;
+  readonly providerSlug: string | null;
+  readonly modelId: string | null;
+  readonly currentStep: number;
+  readonly finalResponse: string | null;
+  readonly errorCode: string | null;
+  readonly errorMessage: string | null;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly budget?: {
+    readonly maxSteps: number;
+    readonly usedSteps: number;
+    readonly maxToolCalls: number;
+    readonly usedToolCalls: number;
+    readonly maxModelCalls: number;
+    readonly usedModelCalls: number;
+    readonly maxInputTokens: number;
+    readonly usedInputTokens: number;
+    readonly maxOutputTokens: number;
+    readonly usedOutputTokens: number;
+    readonly maxCostPicoUsd: string;
+    readonly usedCostPicoUsd: string;
+    readonly maxRuntimeMs: number;
+  };
+}
+
+export interface AgentMetricsSummary {
+  readonly agents: {
+    readonly totalRuns: number;
+    readonly successfulRuns: number;
+    readonly failedRuns: number;
+    readonly cancelledRuns: number;
+    readonly budgetExhaustionCount: number;
+  };
+  readonly tools: {
+    readonly executionCount: number;
+    readonly succeededCount: number;
+    readonly failedCount: number;
+    readonly timeoutCount: number;
+    readonly averageLatencyMs: number;
+    readonly approvalRejectionRate: number;
+  };
+  readonly mcp: {
+    readonly totalServers: number;
+    readonly connectedServers: number;
+    readonly errorServers: number;
+  };
+  readonly security: {
+    readonly integrityOrPolicyRejections: number;
+    readonly expiredApprovals: number;
+  };
+}

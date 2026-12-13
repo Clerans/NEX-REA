@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useNavigate, useParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import {
   BarChart3,
+  Bot,
   Boxes,
   Cpu,
   FolderKanban,
@@ -13,10 +14,13 @@ import {
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
+  Plug,
   Search,
   Settings,
+  ShieldCheck,
   Sparkles,
   Sun,
+  Wrench,
   X,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
@@ -187,6 +191,22 @@ export function AppShell() {
         <NavLink to="/projects" className={navLinkClass} onClick={() => setMobileMenuOpen(false)}>
           <FolderKanban className="h-3.5 w-3.5" />
           Projects
+        </NavLink>
+        <NavLink to="/agents" className={navLinkClass} onClick={() => setMobileMenuOpen(false)}>
+          <Bot className="h-3.5 w-3.5" />
+          Agents
+        </NavLink>
+        <NavLink to="/mcp" className={navLinkClass} onClick={() => setMobileMenuOpen(false)}>
+          <Plug className="h-3.5 w-3.5" />
+          MCP Servers
+        </NavLink>
+        <NavLink to="/tools" className={navLinkClass} onClick={() => setMobileMenuOpen(false)}>
+          <Wrench className="h-3.5 w-3.5" />
+          Tools
+        </NavLink>
+        <NavLink to="/approvals" className={navLinkClass} onClick={() => setMobileMenuOpen(false)}>
+          <ShieldCheck className="h-3.5 w-3.5" />
+          Approvals
         </NavLink>
         <NavLink to="/artifacts" className={navLinkClass} onClick={() => setMobileMenuOpen(false)}>
           <Boxes className="h-3.5 w-3.5" />

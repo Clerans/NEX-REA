@@ -21,6 +21,16 @@ const envSchema = z.object({
     .optional()
     .transform((v) => v !== "false"),
   STORAGE_LOCAL_DIR: z.string().optional(),
+  ENABLE_STDIO_MCP: z
+    .string()
+    .optional()
+    .transform((v) => v === "true"),
+  ALLOWED_STDIO_COMMANDS: z.string().optional(),
+  ALLOWED_MCP_HTTP_HOSTS: z.string().optional(),
+  AGENT_DEFAULT_MAX_STEPS: z.coerce.number().int().min(1).max(30).default(8),
+  AGENT_DEFAULT_MAX_TOOL_CALLS: z.coerce.number().int().min(1).max(50).default(12),
+  AGENT_DEFAULT_MAX_RUNTIME_MS: z.coerce.number().int().min(5000).max(600_000).default(120_000),
+  AGENT_MAX_CONCURRENT_RUNS: z.coerce.number().int().min(1).max(20).default(5),
   REQUIRE_WORKER_HEALTH: z
     .string()
     .optional()
@@ -41,6 +51,13 @@ export interface AppConfig {
   readonly sessionSecret: string;
   readonly allowLocalProviderUrls: boolean;
   readonly enableInlineWorker: boolean;
+  readonly enableStdioMcp: boolean;
+  readonly allowedStdioCommands: readonly string[];
+  readonly allowedMcpHttpHosts: readonly string[];
+  readonly agentDefaultMaxSteps: number;
+  readonly agentDefaultMaxToolCalls: number;
+  readonly agentDefaultMaxRuntimeMs: number;
+  readonly agentMaxConcurrentRuns: number;
   readonly requireWorkerHealth: boolean;
   readonly storageLocalDir?: string;
   readonly accessTokenTtlSeconds: number;
@@ -99,6 +116,19 @@ export const loadConfig = (env: NodeJS.ProcessEnv = process.env): AppConfig => {
       parsed.NODE_ENV === "production"
         ? env.ENABLE_INLINE_WORKER === "true"
         : parsed.ENABLE_INLINE_WORKER,
+    enableStdioMcp: parsed.ENABLE_STDIO_MCP,
+    allowedStdioCommands: (parsed.ALLOWED_STDIO_COMMANDS ?? "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean),
+    allowedMcpHttpHosts: (parsed.ALLOWED_MCP_HTTP_HOSTS ?? "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean),
+    agentDefaultMaxSteps: parsed.AGENT_DEFAULT_MAX_STEPS,
+    agentDefaultMaxToolCalls: parsed.AGENT_DEFAULT_MAX_TOOL_CALLS,
+    agentDefaultMaxRuntimeMs: parsed.AGENT_DEFAULT_MAX_RUNTIME_MS,
+    agentMaxConcurrentRuns: parsed.AGENT_MAX_CONCURRENT_RUNS,
     requireWorkerHealth:
       parsed.REQUIRE_WORKER_HEALTH ?? parsed.NODE_ENV === "production",
     ...(parsed.STORAGE_LOCAL_DIR ? { storageLocalDir: parsed.STORAGE_LOCAL_DIR } : {}),

@@ -6,14 +6,17 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY apps/api/package.json ./apps/api/
 COPY apps/web/package.json ./apps/web/
+COPY packages/agents/package.json ./packages/agents/
 COPY packages/artifacts/package.json ./packages/artifacts/
 COPY packages/conversations/package.json ./packages/conversations/
 COPY packages/knowledge/package.json ./packages/knowledge/
+COPY packages/mcp/package.json ./packages/mcp/
 COPY packages/memory/package.json ./packages/memory/
 COPY packages/observability/package.json ./packages/observability/
 COPY packages/providers/package.json ./packages/providers/
 COPY packages/routing/package.json ./packages/routing/
 COPY packages/shared/package.json ./packages/shared/
+COPY packages/tools/package.json ./packages/tools/
 RUN --mount=type=cache,id=nexvision-npm,target=/root/.npm,sharing=locked \
   npm config set fetch-retries 5 \
   && npm config set fetch-retry-mintimeout 20000 \

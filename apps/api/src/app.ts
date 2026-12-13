@@ -45,6 +45,11 @@ import { createProjectsRouter } from "./routes/projects.js";
 import { createDocumentsRouter } from "./routes/documents.js";
 import { createArtifactsRouter } from "./routes/artifacts.js";
 import { createMemoriesRouter } from "./routes/memories.js";
+import { createMcpRouter } from "./routes/mcp.js";
+import { createToolsRouter } from "./routes/tools.js";
+import { createApprovalsRouter } from "./routes/approvals.js";
+import { createAgentsRouter } from "./routes/agents.js";
+import { AgentPlatformService } from "./agents/agentPlatformService.js";
 
 export interface AppDependencies {
   readonly config: AppConfig;
@@ -60,6 +65,7 @@ export interface AppDependencies {
 
 export interface CreatedAppHandle {
   readonly app: Express;
+  readonly agentPlatform: AgentPlatformService;
   readonly closeRuntime: () => Promise<void>;
 }
 
@@ -151,6 +157,27 @@ export const createAppWithRuntime = (deps: AppDependencies): CreatedAppHandle =>
     embeddingProviders,
     logger,
   );
+  const agentPlatform = new AgentPlatformService(
+    prisma,
+    config,
+    vaultService,
+    envelopeVault,
+    router,
+    modelRegistry,
+    retrievalService,
+    logger,
+    {
+      ...(deps.dnsResolver ? { dnsResolver: deps.dnsResolver } : {}),
+      ...(deps.testAllowHttpLocalhost ? { testAllowHttpLocalhost: true } : {}),
+    },
+  );
+  void agentPlatform.persistence.recoverInterruptedRuns().catch((err) => {
+    logger.warn({ err }, "agent_startup_recovery_warning");
+  });
+  const approvalExpiryTimer = setInterval(() => {
+    void agentPlatform.persistence.expireStaleApprovals().catch(() => undefined);
+  }, 30_000);
+  approvalExpiryTimer.unref();
   const bullConnection = createBullMqRedisConnection(config.redisUrl, logger);
   const documentQueue = createDocumentQueue(bullConnection);
   const inlineWorkerHandle = config.enableInlineWorker
@@ -244,6 +271,10 @@ export const createAppWithRuntime = (deps: AppDependencies): CreatedAppHandle =>
       meteringRepo,
     }),
   );
+  app.use("/api/v1", createMcpRouter({ prisma, authenticate, agentPlatform }));
+  app.use("/api/v1", createToolsRouter({ prisma, authenticate, agentPlatform }));
+  app.use("/api/v1", createApprovalsRouter({ prisma, authenticate, agentPlatform }));
+  app.use("/api/v1", createAgentsRouter({ prisma, authenticate, agentPlatform, retrievalService }));
 
   app.use((_req, _res, next) => {
     next(appError("NOT_FOUND", "Endpoint not found.", 404));
@@ -253,7 +284,10 @@ export const createAppWithRuntime = (deps: AppDependencies): CreatedAppHandle =>
 
   return {
     app,
+    agentPlatform,
     closeRuntime: async () => {
+      clearInterval(approvalExpiryTimer);
+      await agentPlatform.close();
       if (inlineWorkerHandle) {
         await inlineWorkerHandle.close();
       }

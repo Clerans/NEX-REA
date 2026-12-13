@@ -17,6 +17,14 @@ const PERSONAL_OWNER_PERMISSIONS: ReadonlySet<PermissionKey> = new Set([
   "project:delete",
   "artifact:read",
   "artifact:write",
+  "tool:read",
+  "tool:execute",
+  "tool:manage",
+  "mcp:read",
+  "mcp:manage",
+  "agent:read",
+  "agent:run",
+  "approval:decide",
 ]);
 
 export interface WorkspaceAccessContext {

@@ -9,6 +9,9 @@ export type ErrorCode =
   | "PROVIDER_TIMEOUT"
   | "SSRF_BLOCKED"
   | "TOOL_DENIED"
+  | "TOOL_TIMEOUT"
+  | "BUDGET_EXCEEDED"
+  | "MCP_ERROR"
   | "INTERNAL_ERROR";
 
 export interface AppError {

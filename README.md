@@ -17,6 +17,9 @@ Independent, self-hostable, multi-provider conversational AI workspace engineere
 - **`packages/artifacts`**: Artifact parser (`<nvArtifact>` & fenced code), XSS/HTML sanitizer, strict CSP opaque-origin sandbox, offline React TSX compiler (`sucrase`), parent watchdog & render-loop protection.
 - **`packages/knowledge`**: Magic-byte & OOXML security validator, async page-aware PDF (`unpdf`) & DOCX (`jszip`+`mammoth`) extraction, `LocalObjectStorage`, `OpenAI`/`Gemini`/`Ollama` embedding providers, Reciprocal Rank Fusion hybrid search, and retrieval evaluation metrics.
 - **`packages/memory`**: Project-scoped memory lifecycle (`USER_FACT`, `PROJECT_INSTRUCTION`, `DOCUMENT_KNOWLEDGE`, `CONVERSATION_SUMMARY`, `PROJECT_PREFERENCE`), secret-leak guard, expiration filtering, and selective prompt injection.
+- **`packages/tools`**: Provider-independent tool registry, 4 immutable risk tiers, deny-by-default multi-tier policy evaluator, canonical SHA-256 approval binding, output redaction, FSM execution engine, and 8 built-in tools.
+- **`packages/mcp`**: Standards-compliant MCP client host (`@modelcontextprotocol/sdk@1.32.2`) supporting Streamable HTTP (with SSRF defense) and hardened allowlisted `stdio` transports, untrusted schema hygiene, and default-deny tool registration.
+- **`packages/agents`**: Bounded multi-step agent FSM orchestrator, `BigInt` pico-USD budget tracker, prompt-injection boundaries, infinite-loop guard, and human approval pause/resume.
 
 ---
 
@@ -62,6 +65,7 @@ Independent, self-hostable, multi-provider conversational AI workspace engineere
 | Phase 3 Playwright E2E | `npx tsx apps/web/e2e/phase3-e2e.ts` |
 | Phase 4 Playwright E2E (Journeys 1–6) | `npx tsx apps/web/e2e/phase4-e2e.ts` |
 | Phase 4 Prod Docker E2E (Journey 7) | Set `POSTGRES_PASSWORD`, `NEXVISION_MASTER_KEY`, `SESSION_SECRET`, then run `docker compose -f docker-compose.prod.yml up -d --wait && npx tsx apps/web/e2e/phase4-prod-smoke.ts` |
+| Phase 5 Playwright E2E (10 Journeys) | `npx tsx apps/web/e2e/phase5-e2e.ts` |
 
 ---
 
