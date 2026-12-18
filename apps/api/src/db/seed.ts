@@ -9,6 +9,13 @@ export const PERMISSIONS = [
   { key: "org:read", description: "View organization profile and members" },
   { key: "org:manage", description: "Manage organization settings and workspaces" },
   { key: "org:members:manage", description: "Add, update, and remove organization members" },
+  { key: "org:invitations:manage", description: "Create, view, and revoke organization invitations" },
+  { key: "org:ownership:transfer", description: "Initiate organization ownership transfer" },
+  { key: "org:suspend", description: "Suspend and reactivate an organization" },
+  { key: "billing:read", description: "View organization billing and subscription state" },
+  { key: "billing:manage", description: "Manage organization subscription and payment settings" },
+  { key: "workspace:members:manage", description: "Manage workspace-level member roles" },
+  { key: "workspace:archive", description: "Archive and restore workspaces" },
   { key: "audit:read", description: "Read tenant-scoped audit logs" },
   { key: "conversation:read", description: "Read workspace conversations, branches, and generations" },
   { key: "conversation:write", description: "Create conversations, send messages, and branch threads" },
@@ -40,17 +47,23 @@ export const PERMISSIONS = [
 
 export type PermissionKey = (typeof PERMISSIONS)[number]["key"];
 
-export const SYSTEM_ROLE_PERMISSIONS: Record<"OWNER" | "ADMIN" | "MEMBER" | "VIEWER", readonly PermissionKey[]> = {
+export const SYSTEM_ROLE_PERMISSIONS: Record<
+  "OWNER" | "ADMIN" | "BILLING_ADMIN" | "MEMBER" | "VIEWER",
+  readonly PermissionKey[]
+> = {
   OWNER: PERMISSIONS.map((p) => p.key),
   ADMIN: [
     "workspace:read",
     "workspace:manage",
+    "workspace:members:manage",
+    "workspace:archive",
     "provider:read",
     "provider:write",
     "provider:delete",
     "org:read",
     "org:manage",
     "org:members:manage",
+    "org:invitations:manage",
     "audit:read",
     "conversation:read",
     "conversation:write",
@@ -78,6 +91,14 @@ export const SYSTEM_ROLE_PERMISSIONS: Record<"OWNER" | "ADMIN" | "MEMBER" | "VIE
     "workflow:run",
     "schedule:read",
     "schedule:manage",
+  ],
+  BILLING_ADMIN: [
+    "workspace:read",
+    "org:read",
+    "billing:read",
+    "billing:manage",
+    "usage:read",
+    "audit:read",
   ],
   MEMBER: [
     "workspace:read",

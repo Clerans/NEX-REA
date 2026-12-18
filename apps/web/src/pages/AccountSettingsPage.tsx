@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { useMutation } from "@tanstack/react-query";
 import { Building2, LogOut, Palette, ShieldCheck, UserCheck } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
@@ -168,7 +168,15 @@ export function AccountSettingsPage() {
         </div>
 
         <Card className="space-y-3">
-          <h2 className="text-sm font-semibold">Your Workspaces ({workspaces.length})</h2>
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold">Your Workspaces ({workspaces.length})</h2>
+            <Link to="/organization">
+              <Button size="sm" variant="outline">
+                <Building2 className="h-3.5 w-3.5" />
+                Manage Organizations
+              </Button>
+            </Link>
+          </div>
           <ul className="divide-y divide-border rounded-xl border border-border text-xs">
             {workspaces.map((w) => (
               <li key={w.id} className="flex items-center justify-between px-3 py-2.5">

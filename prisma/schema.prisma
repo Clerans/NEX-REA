@@ -266,6 +266,37 @@ enum ScheduleExecutionStatus {
   DENIED_POLICY
 }
 
+enum OrganizationStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum WorkspaceStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum WorkspaceRole {
+  OWNER
+  ADMIN
+  EDITOR
+  VIEWER
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  EXPIRED
+  REVOKED
+}
+
+enum OwnershipTransferStatus {
+  PENDING
+  ACCEPTED
+  CANCELLED
+  EXPIRED
+}
+
 model User {
   id           String    @id @default(uuid()) @db.Uuid
   email        String    @unique @db.VarChar(320)
@@ -298,6 +329,11 @@ model User {
   toolApprovalsRequested  ToolApproval[]           @relation("ToolApprovalRequester")
   approvalDecisions       ApprovalDecision[]       @relation("ApprovalDecisionActor")
   toolPermissionsGranted  ToolPermission[]         @relation("ToolPermissionGranter")
+  workspaceMemberships    WorkspaceMember[]
+  sentInvitations         OrganizationInvitation[] @relation("InvitationSender")
+  acceptedInvitations     OrganizationInvitation[] @relation("InvitationAcceptor")
+  ownershipTransfersFrom  OwnershipTransferRequest[] @relation("OwnershipTransferFrom")
+  ownershipTransfersTo    OwnershipTransferRequest[] @relation("OwnershipTransferTo")
 
   @@map("users")
 }
@@ -325,39 +361,48 @@ model Session {
 }
 
 model Organization {
-  id          String   @id @default(uuid()) @db.Uuid
-  name        String   @db.VarChar(120)
-  slug        String   @unique @db.VarChar(120)
-  createdById String   @map("created_by_id") @db.Uuid
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
+  id              String             @id @default(uuid()) @db.Uuid
+  name            String             @db.VarChar(120)
+  slug            String             @unique @db.VarChar(120)
+  status          OrganizationStatus @default(ACTIVE)
+  suspendedAt     DateTime?          @map("suspended_at")
+  suspendedReason String?            @map("suspended_reason") @db.VarChar(500)
+  createdById     String             @map("created_by_id") @db.Uuid
+  createdAt       DateTime           @default(now()) @map("created_at")
+  updatedAt       DateTime           @updatedAt @map("updated_at")
 
-  createdBy   User                     @relation("OrganizationCreator", fields: [createdById], references: [id], onDelete: Restrict)
-  memberships OrganizationMembership[]
-  workspaces  Workspace[]
-  roles       Role[]
-  auditLogs   AuditLog[]
-  modelPreferences ModelPreference[]
-  mcpServers       McpServer[]
-  toolPolicies     OrganizationToolPolicy[]
+  createdBy          User                       @relation("OrganizationCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  memberships        OrganizationMembership[]
+  workspaces         Workspace[]
+  roles              Role[]
+  auditLogs          AuditLog[]
+  modelPreferences   ModelPreference[]
+  mcpServers         McpServer[]
+  toolPolicies       OrganizationToolPolicy[]
+  invitations        OrganizationInvitation[]
+  ownershipTransfers OwnershipTransferRequest[]
 
   @@index([createdById])
+  @@index([status])
   @@map("organizations")
 }
 
 model Workspace {
-  id             String        @id @default(uuid()) @db.Uuid
+  id             String          @id @default(uuid()) @db.Uuid
   type           WorkspaceType
-  name           String        @db.VarChar(120)
-  slug           String        @unique @db.VarChar(140)
-  ownerUserId    String?       @map("owner_user_id") @db.Uuid
-  organizationId String?       @map("organization_id") @db.Uuid
-  createdAt      DateTime      @default(now()) @map("created_at")
-  updatedAt      DateTime      @updatedAt @map("updated_at")
+  name           String          @db.VarChar(120)
+  slug           String          @unique @db.VarChar(140)
+  status         WorkspaceStatus @default(ACTIVE)
+  archivedAt     DateTime?       @map("archived_at")
+  ownerUserId    String?         @map("owner_user_id") @db.Uuid
+  organizationId String?         @map("organization_id") @db.Uuid
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @updatedAt @map("updated_at")
 
-  ownerUser           User?                @relation("PersonalWorkspaceOwner", fields: [ownerUserId], references: [id], onDelete: Cascade)
-  organization        Organization?        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  providerCredentials ProviderCredential[]
+  ownerUser             User?                   @relation("PersonalWorkspaceOwner", fields: [ownerUserId], references: [id], onDelete: Cascade)
+  organization          Organization?           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  members               WorkspaceMember[]
+  providerCredentials   ProviderCredential[]
   auditLogs           AuditLog[]
   conversations       Conversation[]
   generations         Generation[]
@@ -435,9 +480,10 @@ model OrganizationMembership {
   createdAt      DateTime         @default(now()) @map("created_at")
   updatedAt      DateTime         @updatedAt @map("updated_at")
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  role         Role         @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  organization     Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role             Role              @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  workspaceMembers WorkspaceMember[]
 
   @@unique([organizationId, userId])
   @@index([userId, status])
@@ -1742,4 +1788,68 @@ model ScheduleExecution {
   @@unique([scheduleId, slotKey])
   @@index([workspaceId, triggeredAt])
   @@map("schedule_executions")
+}
+
+model WorkspaceMember {
+  id                       String        @id @default(uuid()) @db.Uuid
+  workspaceId              String        @map("workspace_id") @db.Uuid
+  organizationMembershipId String?       @map("organization_membership_id") @db.Uuid
+  userId                   String        @map("user_id") @db.Uuid
+  role                     WorkspaceRole @default(EDITOR)
+  createdAt                DateTime      @default(now()) @map("created_at")
+  updatedAt                DateTime      @updatedAt @map("updated_at")
+
+  workspace              Workspace               @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  organizationMembership OrganizationMembership? @relation(fields: [organizationMembershipId], references: [id], onDelete: Cascade)
+  user                   User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+  @@index([userId])
+  @@index([organizationMembershipId])
+  @@map("workspace_members")
+}
+
+model OrganizationInvitation {
+  id               String           @id @default(uuid()) @db.Uuid
+  organizationId   String           @map("organization_id") @db.Uuid
+  email            String           @db.VarChar(320)
+  roleKey          String           @map("role_key") @db.VarChar(64)
+  tokenHash        String           @unique @map("token_hash") @db.VarChar(128)
+  status           InvitationStatus @default(PENDING)
+  invitedById      String           @map("invited_by_id") @db.Uuid
+  acceptedByUserId String?          @map("accepted_by_user_id") @db.Uuid
+  expiresAt        DateTime         @map("expires_at")
+  acceptedAt       DateTime?        @map("accepted_at")
+  revokedAt        DateTime?        @map("revoked_at")
+  createdAt        DateTime         @default(now()) @map("created_at")
+  updatedAt        DateTime         @updatedAt @map("updated_at")
+
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  invitedBy      User         @relation("InvitationSender", fields: [invitedById], references: [id], onDelete: Restrict)
+  acceptedByUser User?        @relation("InvitationAcceptor", fields: [acceptedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, email, status])
+  @@index([expiresAt])
+  @@map("organization_invitations")
+}
+
+model OwnershipTransferRequest {
+  id             String                  @id @default(uuid()) @db.Uuid
+  organizationId String                  @map("organization_id") @db.Uuid
+  fromUserId     String                  @map("from_user_id") @db.Uuid
+  toUserId       String                  @map("to_user_id") @db.Uuid
+  status         OwnershipTransferStatus @default(PENDING)
+  expiresAt      DateTime                @map("expires_at")
+  acceptedAt     DateTime?               @map("accepted_at")
+  cancelledAt    DateTime?               @map("cancelled_at")
+  createdAt      DateTime                @default(now()) @map("created_at")
+  updatedAt      DateTime                @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  fromUser     User         @relation("OwnershipTransferFrom", fields: [fromUserId], references: [id], onDelete: Cascade)
+  toUser       User         @relation("OwnershipTransferTo", fields: [toUserId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, status])
+  @@index([toUserId, status])
+  @@map("ownership_transfer_requests")
 }

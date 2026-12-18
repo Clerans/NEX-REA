@@ -57,6 +57,12 @@ const WorkflowBuilderPage = lazy(() =>
 const SchedulesPage = lazy(() =>
   import("@/pages/SchedulesPage").then((m) => ({ default: m.SchedulesPage })),
 );
+const OrganizationSettingsPage = lazy(() =>
+  import("@/pages/OrganizationSettingsPage").then((m) => ({ default: m.OrganizationSettingsPage })),
+);
+const InvitationAcceptPage = lazy(() =>
+  import("@/pages/InvitationAcceptPage").then((m) => ({ default: m.InvitationAcceptPage })),
+);
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -230,6 +236,22 @@ export function App() {
                         element={
                           <Suspense fallback={<RouteLoadingFallback label="Loading schedules..." />}>
                             <SchedulesPage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="organization"
+                        element={
+                          <Suspense fallback={<RouteLoadingFallback label="Loading organization..." />}>
+                            <OrganizationSettingsPage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="invitations/:token"
+                        element={
+                          <Suspense fallback={<RouteLoadingFallback label="Loading invitation..." />}>
+                            <InvitationAcceptPage />
                           </Suspense>
                         }
                       />

@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Phase 7 / Stage 1 — Enterprise Multi-Tenancy:**
+  - Additive Prisma migration `20261218174614_add_phase7_stage1_enterprise_multitenancy` adding `OrganizationStatus`, `WorkspaceStatus`, `WorkspaceRole`, `InvitationStatus`, `OwnershipTransferStatus`, `WorkspaceMember`, `OrganizationInvitation`, and `OwnershipTransferRequest`.
+  - `apps/api`: `BILLING_ADMIN` org role, 7 new RBAC permissions (`org:invitations:manage`, `org:ownership:transfer`, `org:suspend`, `billing:read`, `billing:manage`, `workspace:members:manage`, `workspace:archive`), `computeEffectiveWorkspacePermissions` (org+workspace intersection + archived-workspace write stripping + org suspension blocking), `TenancyService` (SHA-256 single-use race-safe invitations, atomic ownership transfer, org suspension/reactivation, workspace member/archival management), and routes under `/api/v1/organizations`, `/api/v1/workspaces`, and `/api/v1/invitations`.
+  - `apps/web`: `OrganizationSettingsPage` (`/organization`) and `InvitationAcceptPage` (`/invitations/:token`) integrated with `AccountSettingsPage`.
+  - Tests & reports: `tenancy.test.ts` (3 unit tests), `phase7-stage1-tenancy.integration.test.ts` (real Postgres + Redis security suite), `PHASE7_INITIAL_AUDIT.md`, `PHASE7_STAGE1_DESIGN.md`, `PHASE7_STAGE1_DATABASE_REPORT.md`, `PHASE7_STAGE1_SECURITY_REPORT.md`.
+
+### Earlier (Phase 6)
 - **Phase 6 — Advanced Agent Intelligence, Multi-Agent Collaboration & Workflow Automation:**
   - `packages/agent-profiles`: 6 built-in specialist profiles (`research-agent`, `software-engineering-agent`, `data-analysis-agent`, `documentation-agent`, `business-analyst-agent`, `workflow-agent`), `intersectProfileToolPermission`, `intersectProfileBudget`, and `isProviderAllowedByProfile` (never granting permissions above org/workspace/user policies).
   - `packages/agents`: Supervisor multi-agent orchestration (`SupervisorCoordinator`), `SharedBudgetCoordinator` (charging all child runs against parent run limits), extended FSM states (`DELEGATING`, `WAITING_FOR_AGENT`, `REVIEWING`, `REPLANNING`, `PAUSED`), recursive cancellation propagation, and `wrapUntrustedAgentOutput` / `wrapUntrustedWebContent` prompt-injection escaping.

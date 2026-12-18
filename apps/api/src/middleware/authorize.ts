@@ -30,14 +30,18 @@ export const requireWorkspacePermission = (prisma: PrismaClient, permission: Per
     next();
   };
 
-export const requireOrganizationPermission = (prisma: PrismaClient, permission: PermissionKey) =>
+export const requireOrganizationPermission = (
+  prisma: PrismaClient,
+  permission: PermissionKey,
+  options?: { readonly allowSuspended?: boolean },
+) =>
   async (req: Request, _res: Response, next: NextFunction): Promise<void> => {
     if (!req.principal) {
       next(appError("UNAUTHORIZED", "Authentication required.", 401));
       return;
     }
     const { orgId } = organizationParamSchema.parse(req.params);
-    const access = await resolveOrganizationAccess(prisma, req.principal.userId, orgId);
+    const access = await resolveOrganizationAccess(prisma, req.principal.userId, orgId, options);
     assertPermission(access.permissions, permission);
     req.organizationAccess = access;
     next();

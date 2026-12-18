@@ -55,7 +55,9 @@ import { createResearchRouter } from "./routes/research.js";
 import { createCodingRouter } from "./routes/coding.js";
 import { createWorkflowsRouter } from "./routes/workflows.js";
 import { createSchedulesRouter } from "./routes/schedules.js";
+import { createInvitationsRouter } from "./routes/invitations.js";
 import { AgentPlatformService } from "./agents/agentPlatformService.js";
+import { createNoopInvitationNotifier, TenancyService } from "./tenancy/tenancyService.js";
 
 export interface AppDependencies {
   readonly config: AppConfig;
@@ -222,8 +224,10 @@ export const createAppWithRuntime = (deps: AppDependencies): CreatedAppHandle =>
       authRateLimiter: authLimiter,
     }),
   );
-  app.use("/api/v1/workspaces", createWorkspacesRouter({ prisma, authenticate }));
-  app.use("/api/v1/organizations", createOrganizationsRouter({ prisma, authenticate }));
+  const tenancyService = new TenancyService(prisma, createNoopInvitationNotifier(logger));
+  app.use("/api/v1/workspaces", createWorkspacesRouter({ prisma, authenticate, tenancyService }));
+  app.use("/api/v1/organizations", createOrganizationsRouter({ prisma, authenticate, tenancyService }));
+  app.use("/api/v1", createInvitationsRouter({ prisma, authenticate, tenancyService }));
   app.use("/api/v1", createProvidersRouter({ prisma, authenticate, vaultService }));
   app.use(
     "/api/v1",

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { appError } from "@nexvision/shared";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { requireOrganizationPermission } from "../middleware/authorize.js";
+import type { TenancyService } from "../tenancy/tenancyService.js";
 
 const createOrgSchema = z.object({
   name: z.string().trim().min(2).max(120),
@@ -11,13 +12,31 @@ const createOrgSchema = z.object({
 
 const addMemberSchema = z.object({
   email: z.string().trim().email().max(320),
-  roleKey: z.enum(["ADMIN", "MEMBER", "VIEWER"]).default("MEMBER"),
+  roleKey: z.enum(["ADMIN", "BILLING_ADMIN", "MEMBER", "VIEWER"]).default("MEMBER"),
 });
 
 const updateMemberSchema = z.object({
-  roleKey: z.enum(["OWNER", "ADMIN", "MEMBER", "VIEWER"]).optional(),
+  roleKey: z.enum(["OWNER", "ADMIN", "BILLING_ADMIN", "MEMBER", "VIEWER"]).optional(),
   status: z.enum(["ACTIVE", "SUSPENDED"]).optional(),
 });
+
+const createInvitationSchema = z.object({
+  email: z.string().trim().email().max(320),
+  roleKey: z.enum(["ADMIN", "BILLING_ADMIN", "MEMBER"]).default("MEMBER"),
+  expiresInHours: z.number().int().min(1).max(336).optional(),
+});
+
+const initiateTransferSchema = z.object({
+  targetUserId: z.string().uuid(),
+});
+
+const suspendSchema = z.object({
+  reason: z.string().trim().min(1).max(500).optional(),
+});
+
+const orgIdParamSchema = z.object({ orgId: z.string().uuid() });
+const invParamSchema = z.object({ orgId: z.string().uuid(), invitationId: z.string().uuid() });
+const transferParamSchema = z.object({ orgId: z.string().uuid(), transferId: z.string().uuid() });
 
 const memberParamsSchema = z.object({
   orgId: z.string().uuid(),
@@ -36,8 +55,9 @@ const toSlug = (name: string): string => {
 export const createOrganizationsRouter = (params: {
   readonly prisma: PrismaClient;
   readonly authenticate: RequestHandler;
+  readonly tenancyService: TenancyService;
 }): Router => {
-  const { prisma, authenticate } = params;
+  const { prisma, authenticate, tenancyService } = params;
   const router = Router();
 
   router.use(authenticate);
@@ -275,6 +295,173 @@ export const createOrganizationsRouter = (params: {
       });
 
       res.status(200).json({ member: updated });
+    },
+  );
+
+  router.get(
+    "/:orgId",
+    requireOrganizationPermission(prisma, "org:read", { allowSuspended: true }),
+    async (req, res) => {
+      const { orgId } = orgIdParamSchema.parse(req.params);
+      const organization = await prisma.organization.findUniqueOrThrow({ where: { id: orgId } });
+      res.status(200).json({
+        organization,
+        roleKey: req.organizationAccess!.roleKey,
+      });
+    },
+  );
+
+  router.delete(
+    "/:orgId/members/:memberId",
+    requireOrganizationPermission(prisma, "org:members:manage"),
+    async (req, res) => {
+      const { orgId, memberId } = memberParamsSchema.parse(req.params);
+      await tenancyService.removeOrganizationMember({
+        organizationId: orgId,
+        memberId,
+        audit: {
+          actorUserId: req.principal!.userId,
+          correlationId: req.correlationId,
+          ipAddress: req.ip || "unknown",
+        },
+      });
+      res.status(200).json({ removed: true });
+    },
+  );
+
+  router.post(
+    "/:orgId/invitations",
+    requireOrganizationPermission(prisma, "org:invitations:manage"),
+    async (req, res) => {
+      const { orgId } = orgIdParamSchema.parse(req.params);
+      const input = createInvitationSchema.parse(req.body);
+      const result = await tenancyService.createInvitation({
+        organizationId: orgId,
+        email: input.email,
+        roleKey: input.roleKey,
+        ...(input.expiresInHours !== undefined ? { expiresInHours: input.expiresInHours } : {}),
+        audit: {
+          actorUserId: req.principal!.userId,
+          correlationId: req.correlationId,
+          ipAddress: req.ip || "unknown",
+        },
+      });
+      res.status(201).json(result);
+    },
+  );
+
+  router.get(
+    "/:orgId/invitations",
+    requireOrganizationPermission(prisma, "org:invitations:manage"),
+    async (req, res) => {
+      const { orgId } = orgIdParamSchema.parse(req.params);
+      const invitations = await prisma.organizationInvitation.findMany({
+        where: { organizationId: orgId },
+        select: {
+          id: true,
+          organizationId: true,
+          email: true,
+          roleKey: true,
+          status: true,
+          expiresAt: true,
+          acceptedAt: true,
+          revokedAt: true,
+          createdAt: true,
+        },
+        orderBy: { createdAt: "desc" },
+      });
+      res.status(200).json({ invitations });
+    },
+  );
+
+  router.post(
+    "/:orgId/invitations/:invitationId/revoke",
+    requireOrganizationPermission(prisma, "org:invitations:manage"),
+    async (req, res) => {
+      const { orgId, invitationId } = invParamSchema.parse(req.params);
+      const invitation = await tenancyService.revokeInvitation({
+        organizationId: orgId,
+        invitationId,
+        audit: {
+          actorUserId: req.principal!.userId,
+          correlationId: req.correlationId,
+          ipAddress: req.ip || "unknown",
+        },
+      });
+      res.status(200).json({ invitation });
+    },
+  );
+
+  router.post(
+    "/:orgId/ownership-transfers",
+    requireOrganizationPermission(prisma, "org:ownership:transfer"),
+    async (req, res) => {
+      const { orgId } = orgIdParamSchema.parse(req.params);
+      const input = initiateTransferSchema.parse(req.body);
+      const transfer = await tenancyService.initiateOwnershipTransfer({
+        organizationId: orgId,
+        targetUserId: input.targetUserId,
+        audit: {
+          actorUserId: req.principal!.userId,
+          correlationId: req.correlationId,
+          ipAddress: req.ip || "unknown",
+        },
+      });
+      res.status(201).json({ transfer });
+    },
+  );
+
+  router.post(
+    "/:orgId/ownership-transfers/:transferId/accept",
+    requireOrganizationPermission(prisma, "org:read"),
+    async (req, res) => {
+      const { orgId, transferId } = transferParamSchema.parse(req.params);
+      const result = await tenancyService.acceptOwnershipTransfer({
+        organizationId: orgId,
+        transferId,
+        audit: {
+          actorUserId: req.principal!.userId,
+          correlationId: req.correlationId,
+          ipAddress: req.ip || "unknown",
+        },
+      });
+      res.status(200).json(result);
+    },
+  );
+
+  router.post(
+    "/:orgId/suspend",
+    requireOrganizationPermission(prisma, "org:suspend"),
+    async (req, res) => {
+      const { orgId } = orgIdParamSchema.parse(req.params);
+      const input = suspendSchema.parse(req.body ?? {});
+      const organization = await tenancyService.suspendOrganization({
+        organizationId: orgId,
+        ...(input.reason ? { reason: input.reason } : {}),
+        audit: {
+          actorUserId: req.principal!.userId,
+          correlationId: req.correlationId,
+          ipAddress: req.ip || "unknown",
+        },
+      });
+      res.status(200).json({ organization });
+    },
+  );
+
+  router.post(
+    "/:orgId/reactivate",
+    requireOrganizationPermission(prisma, "org:suspend", { allowSuspended: true }),
+    async (req, res) => {
+      const { orgId } = orgIdParamSchema.parse(req.params);
+      const organization = await tenancyService.reactivateOrganization({
+        organizationId: orgId,
+        audit: {
+          actorUserId: req.principal!.userId,
+          correlationId: req.correlationId,
+          ipAddress: req.ip || "unknown",
+        },
+      });
+      res.status(200).json({ organization });
     },
   );
 

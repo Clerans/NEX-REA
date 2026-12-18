@@ -175,3 +175,29 @@ Phase 6 is strictly additive across 17 new tables, 9 new enum types, and nullabl
    ```
    *(Note: PostgreSQL does not remove added enum values on `AgentRunStatus` or `ProjectMemoryType` without recreating the enum types; existing rows remain valid.)*
 3. Mark the rolled-back migration via `npx prisma migrate resolve --rolled-back 20261213151154_add_phase6_multiagent_workflows_schedules`.
+
+### 3.7 Rolling Back Phase 7 Stage 1 (`20261218174614_add_phase7_stage1_enterprise_multitenancy`)
+Stage 1 is strictly additive across 3 new tables, 5 new enums, and additive status columns on `organizations` and `workspaces`. Reverse order rollback:
+1. Drain API and worker containers.
+2. Execute cleanup:
+   ```sql
+   DROP TABLE IF EXISTS "ownership_transfer_requests";
+   DROP TABLE IF EXISTS "organization_invitations";
+   DROP TABLE IF EXISTS "workspace_members";
+
+   ALTER TABLE "workspaces"
+     DROP COLUMN IF EXISTS "status",
+     DROP COLUMN IF EXISTS "archived_at";
+
+   ALTER TABLE "organizations"
+     DROP COLUMN IF EXISTS "status",
+     DROP COLUMN IF EXISTS "suspended_at",
+     DROP COLUMN IF EXISTS "suspended_reason";
+
+   DROP TYPE IF EXISTS "OwnershipTransferStatus";
+   DROP TYPE IF EXISTS "InvitationStatus";
+   DROP TYPE IF EXISTS "WorkspaceRole";
+   DROP TYPE IF EXISTS "WorkspaceStatus";
+   DROP TYPE IF EXISTS "OrganizationStatus";
+   ```
+3. Mark the rolled-back migration via `npx prisma migrate resolve --rolled-back 20261218174614_add_phase7_stage1_enterprise_multitenancy`.

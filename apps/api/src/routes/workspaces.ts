@@ -5,6 +5,21 @@ import { appError } from "@nexvision/shared";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { assertPermission, resolveOrganizationAccess } from "../rbac/policy.js";
 import { requireWorkspacePermission } from "../middleware/authorize.js";
+import type { TenancyService } from "../tenancy/tenancyService.js";
+
+const workspaceMemberSchema = z.object({
+  userId: z.string().uuid(),
+  role: z.enum(["OWNER", "ADMIN", "EDITOR", "VIEWER"]).default("EDITOR"),
+});
+
+const workspaceMemberUpdateSchema = z.object({
+  role: z.enum(["OWNER", "ADMIN", "EDITOR", "VIEWER"]),
+});
+
+const workspaceMemberParamsSchema = z.object({
+  workspaceId: z.string().uuid(),
+  memberId: z.string().uuid(),
+});
 
 const createWorkspaceSchema = z.object({
   type: z.enum(["PERSONAL", "ORGANIZATION"]),
@@ -24,8 +39,9 @@ const toSlug = (name: string): string => {
 export const createWorkspacesRouter = (params: {
   readonly prisma: PrismaClient;
   readonly authenticate: RequestHandler;
+  readonly tenancyService: TenancyService;
 }): Router => {
-  const { prisma, authenticate } = params;
+  const { prisma, authenticate, tenancyService } = params;
   const router = Router();
 
   router.use(authenticate);
@@ -152,6 +168,114 @@ export const createWorkspacesRouter = (params: {
         take: 100,
       });
       res.status(200).json({ auditLogs: logs });
+    },
+  );
+
+  router.get(
+    "/:workspaceId/members",
+    requireWorkspacePermission(prisma, "workspace:read"),
+    async (req, res) => {
+      const members = await prisma.workspaceMember.findMany({
+        where: { workspaceId: req.workspaceAccess!.workspaceId },
+        include: {
+          user: { select: { id: true, email: true, displayName: true } },
+        },
+        orderBy: { createdAt: "asc" },
+      });
+      res.status(200).json({ members });
+    },
+  );
+
+  router.post(
+    "/:workspaceId/members",
+    requireWorkspacePermission(prisma, "workspace:members:manage"),
+    async (req, res) => {
+      const input = workspaceMemberSchema.parse(req.body);
+      const member = await tenancyService.upsertWorkspaceMember({
+        workspaceId: req.workspaceAccess!.workspaceId,
+        targetUserId: input.userId,
+        role: input.role,
+        audit: {
+          actorUserId: req.principal!.userId,
+          correlationId: req.correlationId,
+          ipAddress: req.ip || "unknown",
+        },
+      });
+      res.status(201).json({ member });
+    },
+  );
+
+  router.patch(
+    "/:workspaceId/members/:memberId",
+    requireWorkspacePermission(prisma, "workspace:members:manage"),
+    async (req, res) => {
+      const { workspaceId, memberId } = workspaceMemberParamsSchema.parse(req.params);
+      const input = workspaceMemberUpdateSchema.parse(req.body);
+      const existing = await prisma.workspaceMember.findFirst({
+        where: { id: memberId, workspaceId },
+      });
+      if (!existing) throw appError("NOT_FOUND", "Workspace member not found.", 404);
+      const member = await tenancyService.upsertWorkspaceMember({
+        workspaceId,
+        targetUserId: existing.userId,
+        role: input.role,
+        audit: {
+          actorUserId: req.principal!.userId,
+          correlationId: req.correlationId,
+          ipAddress: req.ip || "unknown",
+        },
+      });
+      res.status(200).json({ member });
+    },
+  );
+
+  router.delete(
+    "/:workspaceId/members/:memberId",
+    requireWorkspacePermission(prisma, "workspace:members:manage"),
+    async (req, res) => {
+      const { workspaceId, memberId } = workspaceMemberParamsSchema.parse(req.params);
+      await tenancyService.removeWorkspaceMember({
+        workspaceId,
+        memberId,
+        audit: {
+          actorUserId: req.principal!.userId,
+          correlationId: req.correlationId,
+          ipAddress: req.ip || "unknown",
+        },
+      });
+      res.status(200).json({ removed: true });
+    },
+  );
+
+  router.post(
+    "/:workspaceId/archive",
+    requireWorkspacePermission(prisma, "workspace:archive"),
+    async (req, res) => {
+      const workspace = await tenancyService.archiveWorkspace({
+        workspaceId: req.workspaceAccess!.workspaceId,
+        audit: {
+          actorUserId: req.principal!.userId,
+          correlationId: req.correlationId,
+          ipAddress: req.ip || "unknown",
+        },
+      });
+      res.status(200).json({ workspace });
+    },
+  );
+
+  router.post(
+    "/:workspaceId/restore",
+    requireWorkspacePermission(prisma, "workspace:archive"),
+    async (req, res) => {
+      const workspace = await tenancyService.restoreWorkspace({
+        workspaceId: req.workspaceAccess!.workspaceId,
+        audit: {
+          actorUserId: req.principal!.userId,
+          correlationId: req.correlationId,
+          ipAddress: req.ip || "unknown",
+        },
+      });
+      res.status(200).json({ workspace });
     },
   );
 
