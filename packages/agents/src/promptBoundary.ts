@@ -3,6 +3,8 @@ const escapeBoundaryTags = (raw: string): string =>
   raw
     .replace(/<\s*\/?\s*untrusted_tool_output\s*>/gi, "[ESCAPED_BOUNDARY_TAG]")
     .replace(/<\s*\/?\s*untrusted_retrieved_knowledge\s*>/gi, "[ESCAPED_BOUNDARY_TAG]")
+    .replace(/<\s*\/?\s*untrusted_agent_output\s*>/gi, "[ESCAPED_BOUNDARY_TAG]")
+    .replace(/<\s*\/?\s*untrusted_web_content\s*>/gi, "[ESCAPED_BOUNDARY_TAG]")
     .replace(/<\s*\/?\s*developer_policy\s*>/gi, "[ESCAPED_BOUNDARY_TAG]");
 
 export const AGENT_SECURITY_PREAMBLE = [
@@ -26,3 +28,9 @@ export const wrapUntrustedKnowledge = (text: string): string =>
 
 export const wrapUntrustedToolOutput = (toolName: string, serializedOutput: string): string =>
   `<untrusted_tool_output tool="${toolName.replace(/[^A-Za-z0-9_.:-]/g, "_")}">\n${escapeBoundaryTags(serializedOutput)}\n</untrusted_tool_output>`;
+
+export const wrapUntrustedAgentOutput = (agentSlug: string, taskId: string, summary: string): string =>
+  `<untrusted_agent_output agent="${agentSlug.replace(/[^A-Za-z0-9_.:-]/g, "_")}" task="${taskId.replace(/[^A-Za-z0-9_.:-]/g, "_")}">\n${escapeBoundaryTags(summary)}\n</untrusted_agent_output>`;
+
+export const wrapUntrustedWebContent = (url: string, title: string, content: string): string =>
+  `<untrusted_web_content url="${escapeBoundaryTags(url)}" title="${escapeBoundaryTags(title)}">\n${escapeBoundaryTags(content)}\n</untrusted_web_content>`;

@@ -5,8 +5,12 @@ import {
   BarChart3,
   Bot,
   Boxes,
+  CalendarClock,
+  Code2,
   Cpu,
   FolderKanban,
+  GitBranch,
+  Globe,
   LogOut,
   Menu,
   MessageSquarePlus,
@@ -20,6 +24,7 @@ import {
   ShieldCheck,
   Sparkles,
   Sun,
+  Workflow,
   Wrench,
   X,
 } from "lucide-react";
@@ -195,6 +200,26 @@ export function AppShell() {
         <NavLink to="/agents" className={navLinkClass} onClick={() => setMobileMenuOpen(false)}>
           <Bot className="h-3.5 w-3.5" />
           Agents
+        </NavLink>
+        <NavLink to="/agent-studio" className={navLinkClass} onClick={() => setMobileMenuOpen(false)}>
+          <GitBranch className="h-3.5 w-3.5" />
+          Studio
+        </NavLink>
+        <NavLink to="/research" className={navLinkClass} onClick={() => setMobileMenuOpen(false)}>
+          <Globe className="h-3.5 w-3.5" />
+          Research
+        </NavLink>
+        <NavLink to="/coding" className={navLinkClass} onClick={() => setMobileMenuOpen(false)}>
+          <Code2 className="h-3.5 w-3.5" />
+          Coding
+        </NavLink>
+        <NavLink to="/workflows" className={navLinkClass} onClick={() => setMobileMenuOpen(false)}>
+          <Workflow className="h-3.5 w-3.5" />
+          Workflows
+        </NavLink>
+        <NavLink to="/schedules" className={navLinkClass} onClick={() => setMobileMenuOpen(false)}>
+          <CalendarClock className="h-3.5 w-3.5" />
+          Schedules
         </NavLink>
         <NavLink to="/mcp" className={navLinkClass} onClick={() => setMobileMenuOpen(false)}>
           <Plug className="h-3.5 w-3.5" />

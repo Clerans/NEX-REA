@@ -13,8 +13,11 @@
     "worker": "node dist/worker.js"
   },
   "dependencies": {
+    "@nexvision/agent-profiles": "0.1.0",
     "@nexvision/agents": "0.1.0",
     "@nexvision/artifacts": "0.1.0",
+    "@nexvision/browser": "0.1.0",
+    "@nexvision/coding": "0.1.0",
     "@nexvision/conversations": "0.1.0",
     "@nexvision/knowledge": "0.1.0",
     "@nexvision/mcp": "0.1.0",
@@ -24,6 +27,7 @@
     "@nexvision/routing": "0.1.0",
     "@nexvision/shared": "0.1.0",
     "@nexvision/tools": "0.1.0",
+    "@nexvision/workflows": "0.1.0",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
     "bullmq": "^6.7.14",

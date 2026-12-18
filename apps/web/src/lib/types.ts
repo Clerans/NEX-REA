@@ -377,3 +377,208 @@ export interface AgentMetricsSummary {
     readonly expiredApprovals: number;
   };
 }
+
+export interface AgentProfileVersionItem {
+  readonly id: string;
+  readonly version: number;
+  readonly systemInstruction: string;
+  readonly defaultProvider: string | null;
+  readonly defaultModel: string | null;
+  readonly allowedProvidersJson: readonly string[];
+  readonly allowedToolsJson: readonly string[];
+  readonly allowedMcpServersJson: readonly string[];
+  readonly riskCeiling: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+  readonly maxSteps: number;
+  readonly maxToolCalls: number;
+  readonly maxInputTokens: number;
+  readonly maxOutputTokens: number;
+  readonly maxCostPicoUsd: string;
+  readonly maxRuntimeMs: number;
+  readonly createdAt: string;
+}
+
+export interface AgentProfileItem {
+  readonly id: string;
+  readonly workspaceId: string | null;
+  readonly organizationId: string | null;
+  readonly slug: string;
+  readonly name: string;
+  readonly description: string;
+  readonly category: string;
+  readonly isBuiltin: boolean;
+  readonly enabled: boolean;
+  readonly currentVersion: number;
+  readonly versions?: readonly AgentProfileVersionItem[];
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface MultiAgentTaskItem {
+  readonly id: string;
+  readonly runId: string;
+  readonly parentTaskId: string | null;
+  readonly profileSlug: string | null;
+  readonly title: string;
+  readonly objective: string;
+  readonly status: string;
+  readonly depth: number;
+  readonly resultSummary: string | null;
+  readonly createdAt: string;
+  readonly completedAt: string | null;
+}
+
+export interface BrowserSourceItem {
+  readonly id: string;
+  readonly url: string;
+  readonly title: string;
+  readonly excerpt: string;
+  readonly status: string;
+  readonly retrievedAt: string;
+}
+
+export interface BrowserSessionItem {
+  readonly id: string;
+  readonly workspaceId: string;
+  readonly projectId: string | null;
+  readonly query: string;
+  readonly status: string;
+  readonly maxPages: number;
+  readonly pagesVisited: number;
+  readonly reportSummary: string | null;
+  readonly errorMessage: string | null;
+  readonly sources?: readonly BrowserSourceItem[];
+  readonly createdAt: string;
+  readonly completedAt: string | null;
+}
+
+export interface RepositoryConnectionItem {
+  readonly id: string;
+  readonly workspaceId: string;
+  readonly projectId: string | null;
+  readonly name: string;
+  readonly provider: "LOCAL" | "GITHUB";
+  readonly localPath: string;
+  readonly remoteUrl: string | null;
+  readonly defaultBranch: string;
+  readonly enabled: boolean;
+  readonly createdAt: string;
+}
+
+export interface CodeChangeSetItem {
+  readonly id: string;
+  readonly codingWorkspaceId: string;
+  readonly changedFilesJson: readonly string[];
+  readonly diffText: string;
+  readonly approvalId: string | null;
+  readonly status: "PENDING_APPROVAL" | "APPROVED" | "REJECTED" | "APPLIED";
+  readonly createdAt: string;
+}
+
+export interface CodingTaskItem {
+  readonly id: string;
+  readonly workspaceId: string;
+  readonly repositoryId: string;
+  readonly objective: string;
+  readonly branchName: string;
+  readonly status: string;
+  readonly summary: string | null;
+  readonly repository?: {
+    readonly id: string;
+    readonly name: string;
+    readonly defaultBranch: string;
+  };
+  readonly changeSets?: readonly CodeChangeSetItem[];
+  readonly executionRecords?: ReadonlyArray<{
+    readonly id: string;
+    readonly command: string;
+    readonly exitCode: number | null;
+    readonly stdoutExcerpt: string | null;
+    readonly stderrExcerpt: string | null;
+    readonly durationMs: number | null;
+  }>;
+  readonly createdAt: string;
+  readonly completedAt: string | null;
+}
+
+export interface WorkflowNodeItem {
+  readonly key: string;
+  readonly type: string;
+  readonly label: string;
+  readonly position: { readonly x: number; readonly y: number };
+  readonly config: Record<string, unknown>;
+}
+
+export interface WorkflowEdgeItem {
+  readonly id: string;
+  readonly source: string;
+  readonly target: string;
+  readonly condition?: string;
+}
+
+export interface WorkflowVersionItem {
+  readonly id: string;
+  readonly version: number;
+  readonly nodesJson: readonly WorkflowNodeItem[];
+  readonly edgesJson: readonly WorkflowEdgeItem[];
+  readonly publishedAt: string | null;
+  readonly createdAt: string;
+}
+
+export interface WorkflowDefinitionItem {
+  readonly id: string;
+  readonly workspaceId: string;
+  readonly projectId: string | null;
+  readonly name: string;
+  readonly description: string | null;
+  readonly currentVersion: number;
+  readonly enabled: boolean;
+  readonly versions?: readonly WorkflowVersionItem[];
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface WorkflowExecutionItem {
+  readonly id: string;
+  readonly workflowId: string;
+  readonly version: number;
+  readonly status: string;
+  readonly triggerType: string;
+  readonly errorMessage: string | null;
+  readonly nodeExecutions?: ReadonlyArray<{
+    readonly id: string;
+    readonly nodeId: string;
+    readonly nodeType: string;
+    readonly status: string;
+    readonly outputJson: unknown;
+    readonly errorMessage: string | null;
+  }>;
+  readonly createdAt: string;
+  readonly completedAt: string | null;
+}
+
+export interface ScheduleItem {
+  readonly id: string;
+  readonly workspaceId: string;
+  readonly workflowId: string;
+  readonly name: string;
+  readonly triggerType: "CRON" | "DAILY" | "WEEKLY" | "MONTHLY" | "ONE_TIME";
+  readonly cronExpression: string | null;
+  readonly timezone: string;
+  readonly status: "ACTIVE" | "PAUSED";
+  readonly enabled?: boolean;
+  readonly paused?: boolean;
+  readonly nextRunAt: string | null;
+  readonly lastRunAt: string | null;
+  readonly workflow?: {
+    readonly id: string;
+    readonly name: string;
+  };
+  readonly runs?: ReadonlyArray<{
+    readonly id: string;
+    readonly slotKey: string;
+    readonly status: string;
+    readonly workflowExecutionId: string | null;
+    readonly errorMessage: string | null;
+    readonly triggeredAt: string;
+  }>;
+}

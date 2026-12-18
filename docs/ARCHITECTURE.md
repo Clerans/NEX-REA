@@ -67,7 +67,11 @@ NEXVISION AI/
 │   ├── memory/                  # User/project memory extraction, CRUD & retrieval
 │   ├── tools/                   # Built-in tool registry, permission engine, approval state machine
 │   ├── mcp/                     # MCP client/host manager (stdio + Streamable HTTP), tool discovery
-│   └── agents/                  # Bounded multi-step agent loop, budget/step guards
+│   ├── agents/                  # Bounded multi-step agent loop, supervisor delegation & shared budgets
+│   ├── agent-profiles/          # Specialist agent profiles, versioning & permission intersection
+│   ├── browser/                 # Isolated Playwright research runner & SSRF interception
+│   ├── coding/                  # Authorized repository inspection, allowlisted commands & diff staging
+│   └── workflows/               # DAG-validated workflow execution & timezone-aware scheduler
 ├── prisma/
 │   ├── schema.prisma            # PostgreSQL schema
 │   └── migrations/              # Versioned SQL migrations

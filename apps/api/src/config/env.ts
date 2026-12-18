@@ -31,6 +31,16 @@ const envSchema = z.object({
   AGENT_DEFAULT_MAX_TOOL_CALLS: z.coerce.number().int().min(1).max(50).default(12),
   AGENT_DEFAULT_MAX_RUNTIME_MS: z.coerce.number().int().min(5000).max(600_000).default(120_000),
   AGENT_MAX_CONCURRENT_RUNS: z.coerce.number().int().min(1).max(20).default(5),
+  ENABLE_BROWSER_RESEARCH: z
+    .string()
+    .optional()
+    .transform((v) => v !== "false"),
+  ENABLE_CODING_AGENT: z
+    .string()
+    .optional()
+    .transform((v) => v !== "false"),
+  ALLOWED_CODING_REPO_ROOTS: z.string().optional(),
+  MAX_SCHEDULES_PER_WORKSPACE: z.coerce.number().int().min(1).max(200).default(25),
   REQUIRE_WORKER_HEALTH: z
     .string()
     .optional()
@@ -58,6 +68,10 @@ export interface AppConfig {
   readonly agentDefaultMaxToolCalls: number;
   readonly agentDefaultMaxRuntimeMs: number;
   readonly agentMaxConcurrentRuns: number;
+  readonly enableBrowserResearch: boolean;
+  readonly enableCodingAgent: boolean;
+  readonly allowedCodingRepoRoots: readonly string[];
+  readonly maxSchedulesPerWorkspace: number;
   readonly requireWorkerHealth: boolean;
   readonly storageLocalDir?: string;
   readonly accessTokenTtlSeconds: number;
@@ -129,6 +143,13 @@ export const loadConfig = (env: NodeJS.ProcessEnv = process.env): AppConfig => {
     agentDefaultMaxToolCalls: parsed.AGENT_DEFAULT_MAX_TOOL_CALLS,
     agentDefaultMaxRuntimeMs: parsed.AGENT_DEFAULT_MAX_RUNTIME_MS,
     agentMaxConcurrentRuns: parsed.AGENT_MAX_CONCURRENT_RUNS,
+    enableBrowserResearch: parsed.ENABLE_BROWSER_RESEARCH,
+    enableCodingAgent: parsed.ENABLE_CODING_AGENT,
+    allowedCodingRepoRoots: (parsed.ALLOWED_CODING_REPO_ROOTS ?? "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean),
+    maxSchedulesPerWorkspace: parsed.MAX_SCHEDULES_PER_WORKSPACE,
     requireWorkerHealth:
       parsed.REQUIRE_WORKER_HEALTH ?? parsed.NODE_ENV === "production",
     ...(parsed.STORAGE_LOCAL_DIR ? { storageLocalDir: parsed.STORAGE_LOCAL_DIR } : {}),

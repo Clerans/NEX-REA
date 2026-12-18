@@ -26,6 +26,16 @@ export const PERMISSIONS = [
   { key: "agent:read", description: "View agent runs, execution steps, and history" },
   { key: "agent:run", description: "Start, resume, and cancel bounded agent runs" },
   { key: "approval:decide", description: "Approve or reject pending human-in-the-loop tool approvals" },
+  { key: "profile:read", description: "View specialist agent profiles and versions" },
+  { key: "profile:manage", description: "Create, edit, clone, and restore specialist agent profiles" },
+  { key: "research:run", description: "Launch controlled browser research sessions" },
+  { key: "coding:run", description: "Inspect repositories and run allowlisted coding tasks" },
+  { key: "coding:approve", description: "Approve and apply proposed repository code changes" },
+  { key: "workflow:read", description: "View visual workflows and execution history" },
+  { key: "workflow:manage", description: "Create, edit, and publish visual workflows" },
+  { key: "workflow:run", description: "Trigger and cancel workflow executions" },
+  { key: "schedule:read", description: "View recurring automation schedules" },
+  { key: "schedule:manage", description: "Create, pause, resume, and delete automation schedules" },
 ] as const;
 
 export type PermissionKey = (typeof PERMISSIONS)[number]["key"];
@@ -58,6 +68,16 @@ export const SYSTEM_ROLE_PERMISSIONS: Record<"OWNER" | "ADMIN" | "MEMBER" | "VIE
     "agent:read",
     "agent:run",
     "approval:decide",
+    "profile:read",
+    "profile:manage",
+    "research:run",
+    "coding:run",
+    "coding:approve",
+    "workflow:read",
+    "workflow:manage",
+    "workflow:run",
+    "schedule:read",
+    "schedule:manage",
   ],
   MEMBER: [
     "workspace:read",
@@ -76,6 +96,12 @@ export const SYSTEM_ROLE_PERMISSIONS: Record<"OWNER" | "ADMIN" | "MEMBER" | "VIE
     "agent:read",
     "agent:run",
     "approval:decide",
+    "profile:read",
+    "research:run",
+    "coding:run",
+    "workflow:read",
+    "workflow:run",
+    "schedule:read",
   ],
   VIEWER: [
     "workspace:read",
@@ -87,6 +113,9 @@ export const SYSTEM_ROLE_PERMISSIONS: Record<"OWNER" | "ADMIN" | "MEMBER" | "VIE
     "tool:read",
     "mcp:read",
     "agent:read",
+    "profile:read",
+    "workflow:read",
+    "schedule:read",
   ],
 };
 

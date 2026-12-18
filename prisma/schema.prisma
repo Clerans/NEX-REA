@@ -84,6 +84,10 @@ enum MemoryType {
   DOCUMENT_KNOWLEDGE
   CONVERSATION_SUMMARY
   PROJECT_PREFERENCE
+  AGENT_PROFILE_MEMORY
+  TASK_SUMMARY
+  WORKFLOW_SUMMARY
+  RESEARCH_EVIDENCE
 }
 
 enum MemoryStatus {
@@ -160,14 +164,106 @@ enum ToolApprovalStatus {
 enum AgentRunStatus {
   CREATED
   PLANNING
+  DELEGATING
+  WAITING_FOR_AGENT
   RUNNING
   WAITING_FOR_APPROVAL
   WAITING_FOR_TOOL
+  REVIEWING
+  REPLANNING
+  PAUSED
   COMPLETED
   FAILED
   CANCELLED
   TIMED_OUT
   BUDGET_EXCEEDED
+}
+
+enum AgentProfileCategory {
+  RESEARCH
+  ENGINEERING
+  ANALYSIS
+  DOCUMENTATION
+  BUSINESS
+  WORKFLOW
+  CUSTOM
+}
+
+enum AgentTaskStatus {
+  PENDING
+  RUNNING
+  WAITING_FOR_APPROVAL
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum BrowserSessionStatus {
+  RUNNING
+  COMPLETED
+  FAILED
+  CANCELLED
+  TIMED_OUT
+}
+
+enum CodingTaskStatus {
+  PENDING
+  ANALYZING
+  AWAITING_APPROVAL
+  APPROVED
+  REJECTED
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum WorkflowStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum WorkflowExecutionStatus {
+  QUEUED
+  RUNNING
+  WAITING_FOR_APPROVAL
+  PAUSED
+  COMPLETED
+  FAILED
+  CANCELLED
+  TIMED_OUT
+}
+
+enum WorkflowNodeStatus {
+  PENDING
+  RUNNING
+  WAITING_FOR_APPROVAL
+  SUCCEEDED
+  FAILED
+  SKIPPED
+  CANCELLED
+}
+
+enum ScheduleTriggerType {
+  ONE_TIME
+  DAILY
+  WEEKLY
+  MONTHLY
+  CRON
+}
+
+enum ScheduleStatus {
+  ACTIVE
+  PAUSED
+  DISABLED
+}
+
+enum ScheduleExecutionStatus {
+  TRIGGERED
+  SUCCEEDED
+  FAILED
+  SKIPPED_DUPLICATE
+  DENIED_POLICY
 }
 
 model User {
@@ -276,6 +372,12 @@ model Workspace {
   toolExecutions      ToolExecution[]
   toolApprovals       ToolApproval[]
   agentRuns           AgentRun[]
+  agentProfiles       AgentProfile[]
+  browserSessions     BrowserSession[]
+  repositoryConnections RepositoryConnection[]
+  codingWorkspaces    CodingWorkspace[]
+  workflows           Workflow[]
+  automationSchedules AutomationSchedule[]
 
   @@index([ownerUserId])
   @@index([organizationId])
@@ -1028,6 +1130,9 @@ model AgentRun {
   projectId         String?        @map("project_id") @db.Uuid
   conversationId    String?        @map("conversation_id") @db.Uuid
   createdById       String         @map("created_by_id") @db.Uuid
+  parentRunId       String?        @map("parent_run_id") @db.Uuid
+  profileId         String?        @map("profile_id") @db.Uuid
+  depth             Int            @default(0)
   idempotencyKey    String         @map("idempotency_key") @db.VarChar(128)
   taskPrompt        String         @map("task_prompt")
   status            AgentRunStatus @default(CREATED)
@@ -1038,21 +1143,29 @@ model AgentRun {
   stateSnapshotJson Json?          @map("state_snapshot_json")
   errorCode         String?        @map("error_code") @db.VarChar(64)
   errorMessage      String?        @map("error_message")
+  heartbeatAt       DateTime?      @map("heartbeat_at")
+  leaseExpiresAt    DateTime?      @map("lease_expires_at")
+  pausedAt          DateTime?      @map("paused_at")
   startedAt         DateTime?      @map("started_at")
   completedAt       DateTime?      @map("completed_at")
   createdAt         DateTime       @default(now()) @map("created_at")
   updatedAt         DateTime       @updatedAt @map("updated_at")
 
-  workspace      Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  createdBy      User                  @relation("AgentRunCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  workspace      Workspace                 @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy      User                      @relation("AgentRunCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  parentRun      AgentRun?                 @relation("AgentRunHierarchy", fields: [parentRunId], references: [id], onDelete: SetNull)
+  childRuns      AgentRun[]                @relation("AgentRunHierarchy")
   budget         AgentExecutionBudget?
   steps          AgentStep[]
   events         AgentRunEvent[]
   toolExecutions ToolExecution[]
   approvals      ToolApproval[]
+  tasks          AgentTask[]               @relation("ParentRunTasks")
+  collaborationEvents AgentCollaborationEvent[]
 
   @@unique([workspaceId, idempotencyKey])
   @@index([workspaceId, status, updatedAt])
+  @@index([parentRunId])
   @@index([projectId, createdAt])
   @@map("agent_runs")
 }
@@ -1213,4 +1326,420 @@ model ApprovalDecision {
 
   @@index([approvalId, createdAt])
   @@map("approval_decisions")
+}
+
+// ---------------------------------------------------------------------------
+// Phase 6: Specialist Agent Profiles, Multi-Agent Tasks, Browser, Coding,
+// Workflows & Schedules
+// ---------------------------------------------------------------------------
+
+model AgentProfile {
+  id             String               @id @default(uuid()) @db.Uuid
+  workspaceId    String               @map("workspace_id") @db.Uuid
+  organizationId String?              @map("organization_id") @db.Uuid
+  slug           String               @db.VarChar(120)
+  name           String               @db.VarChar(160)
+  description    String               @db.VarChar(500)
+  category       AgentProfileCategory @default(CUSTOM)
+  isBuiltin      Boolean              @default(false) @map("is_builtin")
+  enabled        Boolean              @default(true)
+  currentVersion Int                  @default(1) @map("current_version")
+  createdById    String               @map("created_by_id") @db.Uuid
+  createdAt      DateTime             @default(now()) @map("created_at")
+  updatedAt      DateTime             @updatedAt @map("updated_at")
+
+  workspace Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  versions  AgentProfileVersion[]
+
+  @@unique([workspaceId, slug])
+  @@index([workspaceId, enabled])
+  @@map("agent_profiles")
+}
+
+model AgentProfileVersion {
+  id                    String        @id @default(uuid()) @db.Uuid
+  profileId             String        @map("profile_id") @db.Uuid
+  version               Int
+  systemInstruction     String        @map("system_instruction")
+  defaultProvider       String?       @map("default_provider") @db.VarChar(64)
+  defaultModel          String?       @map("default_model") @db.VarChar(200)
+  allowedProvidersJson  Json          @map("allowed_providers_json")
+  allowedToolsJson      Json          @map("allowed_tools_json")
+  allowedMcpServersJson Json          @map("allowed_mcp_servers_json")
+  riskCeiling           ToolRiskLevel @default(MEDIUM) @map("risk_ceiling")
+  maxSteps              Int           @default(8) @map("max_steps")
+  maxToolCalls          Int           @default(12) @map("max_tool_calls")
+  maxInputTokens        Int           @default(90000) @map("max_input_tokens")
+  maxOutputTokens       Int           @default(16000) @map("max_output_tokens")
+  maxCostPicoUsd        BigInt        @default(350000000000) @map("max_cost_pico_usd")
+  maxRuntimeMs          Int           @default(120000) @map("max_runtime_ms")
+  contextConfigJson     Json          @map("context_config_json")
+  createdById           String        @map("created_by_id") @db.Uuid
+  createdAt             DateTime      @default(now()) @map("created_at")
+
+  profile AgentProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@unique([profileId, version])
+  @@map("agent_profile_versions")
+}
+
+model AgentTask {
+  id                String          @id @default(uuid()) @db.Uuid
+  runId             String          @map("run_id") @db.Uuid
+  workspaceId       String          @map("workspace_id") @db.Uuid
+  parentTaskId      String?         @map("parent_task_id") @db.Uuid
+  assignedProfileId String?         @map("assigned_profile_id") @db.Uuid
+  profileSlug       String?         @map("profile_slug") @db.VarChar(120)
+  childRunId        String?         @map("child_run_id") @db.Uuid
+  title             String          @db.VarChar(200)
+  objective         String
+  status            AgentTaskStatus @default(PENDING)
+  depth             Int             @default(1)
+  inputJson         Json?           @map("input_json")
+  resultJson        Json?           @map("result_json")
+  validationStatus  String?         @map("validation_status") @db.VarChar(40)
+  errorMessage      String?         @map("error_message")
+  startedAt         DateTime?       @map("started_at")
+  completedAt       DateTime?       @map("completed_at")
+  createdAt         DateTime        @default(now()) @map("created_at")
+
+  run          AgentRun              @relation("ParentRunTasks", fields: [runId], references: [id], onDelete: Cascade)
+  dependencies AgentTaskDependency[] @relation("TaskDeps")
+
+  @@index([runId, status])
+  @@index([workspaceId, createdAt])
+  @@map("agent_tasks")
+}
+
+model AgentTaskDependency {
+  id              String @id @default(uuid()) @db.Uuid
+  taskId          String @map("task_id") @db.Uuid
+  dependsOnTaskId String @map("depends_on_task_id") @db.Uuid
+
+  task AgentTask @relation("TaskDeps", fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@unique([taskId, dependsOnTaskId])
+  @@map("agent_task_dependencies")
+}
+
+model AgentDelegation {
+  id            String   @id @default(uuid()) @db.Uuid
+  parentRunId   String   @map("parent_run_id") @db.Uuid
+  childRunId    String   @map("child_run_id") @db.Uuid
+  taskId        String   @map("task_id") @db.Uuid
+  fromProfileId String?  @map("from_profile_id") @db.Uuid
+  toProfileId   String?  @map("to_profile_id") @db.Uuid
+  depth         Int      @default(1)
+  status        String   @db.VarChar(40)
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@index([parentRunId])
+  @@index([childRunId])
+  @@map("agent_delegations")
+}
+
+model AgentCollaborationEvent {
+  id          String   @id @default(uuid()) @db.Uuid
+  runId       String   @map("run_id") @db.Uuid
+  workspaceId String   @map("workspace_id") @db.Uuid
+  fromAgent   String   @map("from_agent") @db.VarChar(120)
+  toAgent     String   @map("to_agent") @db.VarChar(120)
+  taskId      String?  @map("task_id") @db.Uuid
+  eventType   String   @map("event_type") @db.VarChar(64)
+  payloadJson Json     @map("payload_json")
+  validated   Boolean  @default(false)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  run AgentRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@index([runId, createdAt])
+  @@map("agent_collaboration_events")
+}
+
+model BrowserSession {
+  id           String               @id @default(uuid()) @db.Uuid
+  workspaceId  String               @map("workspace_id") @db.Uuid
+  projectId    String?              @map("project_id") @db.Uuid
+  agentRunId   String?              @map("agent_run_id") @db.Uuid
+  createdById  String               @map("created_by_id") @db.Uuid
+  query        String               @db.VarChar(1000)
+  status       BrowserSessionStatus @default(RUNNING)
+  pagesVisited Int                  @default(0) @map("pages_visited")
+  maxPages     Int                  @default(5) @map("max_pages")
+  finalReport  String?              @map("final_report")
+  errorMessage String?              @map("error_message")
+  startedAt    DateTime             @default(now()) @map("started_at")
+  completedAt  DateTime?            @map("completed_at")
+  createdAt    DateTime             @default(now()) @map("created_at")
+
+  workspace Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  sources   ResearchSource[]
+  evidences ResearchEvidence[]
+
+  @@index([workspaceId, createdAt])
+  @@map("browser_sessions")
+}
+
+model ResearchSource {
+  id              String   @id @default(uuid()) @db.Uuid
+  sessionId       String   @map("session_id") @db.Uuid
+  workspaceId     String   @map("workspace_id") @db.Uuid
+  url             String   @db.VarChar(2048)
+  title           String   @db.VarChar(300)
+  statusCode      Int      @default(0) @map("status_code")
+  contentHash     String   @map("content_hash") @db.VarChar(128)
+  retrievalStatus String   @map("retrieval_status") @db.VarChar(32)
+  errorMessage    String?  @map("error_message")
+  retrievedAt     DateTime @default(now()) @map("retrieved_at")
+
+  session   BrowserSession     @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  evidences ResearchEvidence[]
+
+  @@index([sessionId])
+  @@map("research_sources")
+}
+
+model ResearchEvidence {
+  id           String   @id @default(uuid()) @db.Uuid
+  sessionId    String   @map("session_id") @db.Uuid
+  sourceId     String   @map("source_id") @db.Uuid
+  workspaceId  String   @map("workspace_id") @db.Uuid
+  excerpt      String
+  locationHint String?  @map("location_hint") @db.VarChar(200)
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  session BrowserSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  source  ResearchSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+  @@map("research_evidence")
+}
+
+model RepositoryConnection {
+  id            String   @id @default(uuid()) @db.Uuid
+  workspaceId   String   @map("workspace_id") @db.Uuid
+  projectId     String?  @map("project_id") @db.Uuid
+  name          String   @db.VarChar(160)
+  localPath     String   @map("local_path") @db.VarChar(1024)
+  remoteUrl     String?  @map("remote_url") @db.VarChar(1024)
+  defaultBranch String   @default("main") @map("default_branch") @db.VarChar(120)
+  enabled       Boolean  @default(true)
+  createdById   String   @map("created_by_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  workspace        Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  codingWorkspaces CodingWorkspace[]
+
+  @@index([workspaceId])
+  @@map("repository_connections")
+}
+
+model CodingWorkspace {
+  id           String           @id @default(uuid()) @db.Uuid
+  workspaceId  String           @map("workspace_id") @db.Uuid
+  repositoryId String           @map("repository_id") @db.Uuid
+  createdById  String           @map("created_by_id") @db.Uuid
+  taskPrompt   String           @map("task_prompt")
+  branchName   String           @map("branch_name") @db.VarChar(160)
+  workingDir   String           @map("working_dir") @db.VarChar(1024)
+  status       CodingTaskStatus @default(PENDING)
+  summary      String?
+  errorMessage String?          @map("error_message")
+  createdAt    DateTime         @default(now()) @map("created_at")
+  updatedAt    DateTime         @updatedAt @map("updated_at")
+  completedAt  DateTime?        @map("completed_at")
+
+  workspace        Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  repository       RepositoryConnection  @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  changeSets       CodeChangeSet[]
+  executionRecords CodeExecutionRecord[]
+
+  @@index([workspaceId, createdAt])
+  @@map("coding_workspaces")
+}
+
+model CodeChangeSet {
+  id                String    @id @default(uuid()) @db.Uuid
+  codingWorkspaceId String    @map("coding_workspace_id") @db.Uuid
+  workspaceId       String    @map("workspace_id") @db.Uuid
+  changedFilesJson  Json      @map("changed_files_json")
+  patchesJson       Json      @map("patches_json")
+  diffText          String    @map("diff_text")
+  approvalId        String?   @map("approval_id") @db.Uuid
+  status            String    @default("PENDING_APPROVAL") @db.VarChar(40)
+  createdAt         DateTime  @default(now()) @map("created_at")
+  appliedAt         DateTime? @map("applied_at")
+
+  codingWorkspace CodingWorkspace @relation(fields: [codingWorkspaceId], references: [id], onDelete: Cascade)
+
+  @@index([codingWorkspaceId])
+  @@map("code_change_sets")
+}
+
+model CodeExecutionRecord {
+  id                String   @id @default(uuid()) @db.Uuid
+  codingWorkspaceId String   @map("coding_workspace_id") @db.Uuid
+  workspaceId       String   @map("workspace_id") @db.Uuid
+  command           String   @db.VarChar(120)
+  argsJson          Json     @map("args_json")
+  exitCode          Int      @map("exit_code")
+  stdout            String
+  stderr            String
+  durationMs        Int      @default(0) @map("duration_ms")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  codingWorkspace CodingWorkspace @relation(fields: [codingWorkspaceId], references: [id], onDelete: Cascade)
+
+  @@index([codingWorkspaceId, createdAt])
+  @@map("code_execution_records")
+}
+
+model Workflow {
+  id             String         @id @default(uuid()) @db.Uuid
+  workspaceId    String         @map("workspace_id") @db.Uuid
+  organizationId String?        @map("organization_id") @db.Uuid
+  projectId      String?        @map("project_id") @db.Uuid
+  name           String         @db.VarChar(160)
+  description    String         @default("") @db.VarChar(500)
+  status         WorkflowStatus @default(DRAFT)
+  currentVersion Int            @default(1) @map("current_version")
+  createdById    String         @map("created_by_id") @db.Uuid
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+
+  workspace  Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  versions   WorkflowVersion[]
+  executions WorkflowExecution[]
+
+  @@index([workspaceId, updatedAt])
+  @@map("workflows")
+}
+
+model WorkflowVersion {
+  id                  String    @id @default(uuid()) @db.Uuid
+  workflowId          String    @map("workflow_id") @db.Uuid
+  version             Int
+  nodesJson           Json      @map("nodes_json")
+  edgesJson           Json      @map("edges_json")
+  inputSchemaJson     Json?     @map("input_schema_json")
+  outputSchemaJson    Json?     @map("output_schema_json")
+  executionPolicyJson Json?     @map("execution_policy_json")
+  publishedAt         DateTime? @map("published_at")
+  createdById         String    @map("created_by_id") @db.Uuid
+  createdAt           DateTime  @default(now()) @map("created_at")
+
+  workflow   Workflow            @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  nodes      WorkflowNode[]
+  executions WorkflowExecution[]
+
+  @@unique([workflowId, version])
+  @@map("workflow_versions")
+}
+
+model WorkflowNode {
+  id                String @id @default(uuid()) @db.Uuid
+  workflowVersionId String @map("workflow_version_id") @db.Uuid
+  nodeKey           String @map("node_key") @db.VarChar(120)
+  nodeType          String @map("node_type") @db.VarChar(64)
+  label             String @db.VarChar(160)
+  configJson        Json   @map("config_json")
+  positionJson      Json   @map("position_json")
+
+  workflowVersion WorkflowVersion @relation(fields: [workflowVersionId], references: [id], onDelete: Cascade)
+
+  @@unique([workflowVersionId, nodeKey])
+  @@map("workflow_nodes")
+}
+
+model WorkflowExecution {
+  id                String                  @id @default(uuid()) @db.Uuid
+  workflowId        String                  @map("workflow_id") @db.Uuid
+  workflowVersionId String                  @map("workflow_version_id") @db.Uuid
+  workspaceId       String                  @map("workspace_id") @db.Uuid
+  createdById       String                  @map("created_by_id") @db.Uuid
+  idempotencyKey    String                  @map("idempotency_key") @db.VarChar(128)
+  status            WorkflowExecutionStatus @default(QUEUED)
+  inputJson         Json                    @map("input_json")
+  outputJson        Json?                   @map("output_json")
+  errorMessage      String?                 @map("error_message")
+  startedAt         DateTime?               @map("started_at")
+  completedAt       DateTime?               @map("completed_at")
+  createdAt         DateTime                @default(now()) @map("created_at")
+
+  workflow        Workflow                @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  workflowVersion WorkflowVersion         @relation(fields: [workflowVersionId], references: [id], onDelete: Restrict)
+  nodeExecutions  WorkflowNodeExecution[]
+
+  @@unique([workspaceId, idempotencyKey])
+  @@index([workflowId, createdAt])
+  @@map("workflow_executions")
+}
+
+model WorkflowNodeExecution {
+  id           String             @id @default(uuid()) @db.Uuid
+  executionId  String             @map("execution_id") @db.Uuid
+  nodeKey      String             @map("node_key") @db.VarChar(120)
+  nodeType     String             @map("node_type") @db.VarChar(64)
+  status       WorkflowNodeStatus @default(PENDING)
+  attempt      Int                @default(1)
+  inputJson    Json?              @map("input_json")
+  outputJson   Json?              @map("output_json")
+  approvalId   String?            @map("approval_id") @db.Uuid
+  errorMessage String?            @map("error_message")
+  startedAt    DateTime?          @map("started_at")
+  completedAt  DateTime?          @map("completed_at")
+
+  execution WorkflowExecution @relation(fields: [executionId], references: [id], onDelete: Cascade)
+
+  @@index([executionId, nodeKey])
+  @@map("workflow_node_executions")
+}
+
+model AutomationSchedule {
+  id             String              @id @default(uuid()) @db.Uuid
+  workspaceId    String              @map("workspace_id") @db.Uuid
+  organizationId String?             @map("organization_id") @db.Uuid
+  createdById    String              @map("created_by_id") @db.Uuid
+  name           String              @db.VarChar(160)
+  targetType     String              @map("target_type") @db.VarChar(32)
+  workflowId     String?             @map("workflow_id") @db.Uuid
+  agentProfileId String?             @map("agent_profile_id") @db.Uuid
+  taskPrompt     String?             @map("task_prompt")
+  triggerType    ScheduleTriggerType @map("trigger_type")
+  cronExpression String?             @map("cron_expression") @db.VarChar(120)
+  timezone       String              @default("UTC") @db.VarChar(64)
+  status         ScheduleStatus      @default(ACTIVE)
+  maxRetries     Int                 @default(2) @map("max_retries")
+  maxCostPicoUsd BigInt              @default(250000000000) @map("max_cost_pico_usd")
+  nextRunAt      DateTime?           @map("next_run_at")
+  lastRunAt      DateTime?           @map("last_run_at")
+  createdAt      DateTime            @default(now()) @map("created_at")
+  updatedAt      DateTime            @updatedAt @map("updated_at")
+
+  workspace  Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  executions ScheduleExecution[]
+
+  @@index([workspaceId, status])
+  @@index([status, nextRunAt])
+  @@map("automation_schedules")
+}
+
+model ScheduleExecution {
+  id                  String                  @id @default(uuid()) @db.Uuid
+  scheduleId          String                  @map("schedule_id") @db.Uuid
+  workspaceId         String                  @map("workspace_id") @db.Uuid
+  slotKey             String                  @map("slot_key") @db.VarChar(180)
+  status              ScheduleExecutionStatus @default(TRIGGERED)
+  agentRunId          String?                 @map("agent_run_id") @db.Uuid
+  workflowExecutionId String?                 @map("workflow_execution_id") @db.Uuid
+  errorMessage        String?                 @map("error_message")
+  triggeredAt         DateTime                @default(now()) @map("triggered_at")
+  completedAt         DateTime?               @map("completed_at")
+
+  schedule AutomationSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+
+  @@unique([scheduleId, slotKey])
+  @@index([workspaceId, triggeredAt])
+  @@map("schedule_executions")
 }

@@ -25,6 +25,16 @@ const PERSONAL_OWNER_PERMISSIONS: ReadonlySet<PermissionKey> = new Set([
   "agent:read",
   "agent:run",
   "approval:decide",
+  "profile:read",
+  "profile:manage",
+  "research:run",
+  "coding:run",
+  "coding:approve",
+  "workflow:read",
+  "workflow:manage",
+  "workflow:run",
+  "schedule:read",
+  "schedule:manage",
 ]);
 
 export interface WorkspaceAccessContext {

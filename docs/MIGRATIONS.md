@@ -131,3 +131,47 @@ Phase 5 is strictly additive across 16 tables and 10 enum types and does not alt
    DROP TYPE IF EXISTS "McpTransportType";
    ```
 3. Mark the rolled-back migration via `npx prisma migrate resolve --rolled-back 20261213084146_add_phase5_tools_mcp_agents`.
+
+### 3.6 Rolling Back Phase 6 (`20261213151154_add_phase6_multiagent_workflows_schedules`)
+Phase 6 is strictly additive across 17 new tables, 9 new enum types, and nullable/additive columns on `agent_runs` and `ProjectMemoryType` without mutating Phase 1–5 records. Reverse order rollback:
+1. Drain API and worker containers (`nexvision-api`, `nexvision-worker`).
+2. Drop Phase 6 tables, columns, and enums in reverse foreign-key dependency order inside a transaction or restore pre-migration `pg_dump`:
+   ```sql
+   DROP TABLE IF EXISTS "schedule_executions";
+   DROP TABLE IF EXISTS "automation_schedules";
+   DROP TABLE IF EXISTS "workflow_node_executions";
+   DROP TABLE IF EXISTS "workflow_executions";
+   DROP TABLE IF EXISTS "workflow_versions";
+   DROP TABLE IF EXISTS "workflows";
+   DROP TABLE IF EXISTS "code_execution_records";
+   DROP TABLE IF EXISTS "code_change_sets";
+   DROP TABLE IF EXISTS "coding_workspaces";
+   DROP TABLE IF EXISTS "repository_connections";
+   DROP TABLE IF EXISTS "research_evidences";
+   DROP TABLE IF EXISTS "research_sources";
+   DROP TABLE IF EXISTS "browser_sessions";
+   DROP TABLE IF EXISTS "agent_collaboration_events";
+   DROP TABLE IF EXISTS "agent_tasks";
+   DROP TABLE IF EXISTS "agent_profile_versions";
+   DROP TABLE IF EXISTS "agent_profiles";
+
+   ALTER TABLE "agent_runs"
+     DROP CONSTRAINT IF EXISTS "agent_runs_parent_run_id_fkey",
+     DROP COLUMN IF EXISTS "parent_run_id",
+     DROP COLUMN IF EXISTS "depth",
+     DROP COLUMN IF EXISTS "supervisor_plan_json",
+     DROP COLUMN IF EXISTS "lease_owner",
+     DROP COLUMN IF EXISTS "lease_expires_at",
+     DROP COLUMN IF EXISTS "paused_at";
+
+   DROP TYPE IF EXISTS "ScheduleTriggerType";
+   DROP TYPE IF EXISTS "WorkflowExecutionStatus";
+   DROP TYPE IF EXISTS "CodeChangeSetStatus";
+   DROP TYPE IF EXISTS "CodingTaskStatus";
+   DROP TYPE IF EXISTS "RepositoryProvider";
+   DROP TYPE IF EXISTS "BrowserSessionStatus";
+   DROP TYPE IF EXISTS "AgentTaskStatus";
+   DROP TYPE IF EXISTS "AgentProfileCategory";
+   ```
+   *(Note: PostgreSQL does not remove added enum values on `AgentRunStatus` or `ProjectMemoryType` without recreating the enum types; existing rows remain valid.)*
+3. Mark the rolled-back migration via `npx prisma migrate resolve --rolled-back 20261213151154_add_phase6_multiagent_workflows_schedules`.

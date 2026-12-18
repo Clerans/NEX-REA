@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { Redis } from "ioredis";
 import { createLogger } from "@nexvision/observability";
 import { EnvelopeVault, LocalMasterKeyKmsProvider } from "@nexvision/shared";
 import { createEmbeddingProviders, LocalObjectStorage } from "@nexvision/knowledge";
@@ -8,6 +9,7 @@ import { ensureBaselineSeedData } from "./db/seed.js";
 import { startDocumentWorker } from "./documents/documentQueue.js";
 import { ProviderVaultService } from "./vault/providerVaultService.js";
 import { HybridRetrievalService } from "./knowledge/hybridRetrievalService.js";
+import { tickDueSchedules } from "./routes/schedules.js";
 
 const main = async (): Promise<void> => {
   const config = loadConfig();
@@ -50,11 +52,42 @@ const main = async (): Promise<void> => {
 
   logger.info("nexvision_document_worker_started");
 
+  const schedulerRedis = new Redis(config.redisUrl);
+  const recoverStaleRuns = async (): Promise<void> => {
+    const expired = await db.prisma.agentRun.updateMany({
+      where: {
+        status: { in: ["RUNNING", "DELEGATING"] },
+        leaseExpiresAt: { lt: new Date() },
+      },
+      data: {
+        status: "TIMED_OUT",
+        errorCode: "LEASE_EXPIRED",
+        errorMessage: "Worker lease expired; run safely terminated without replaying side effects.",
+        completedAt: new Date(),
+      },
+    });
+    if (expired.count > 0) {
+      logger.warn({ recoveredCount: expired.count }, "phase6_stale_agent_runs_recovered");
+    }
+  };
+  await recoverStaleRuns();
+
+  const phase6Timer = setInterval(() => {
+    void tickDueSchedules(db.prisma, schedulerRedis, logger).catch((err) => {
+      logger.error({ err }, "phase6_schedule_tick_error");
+    });
+    void recoverStaleRuns().catch((err) => {
+      logger.error({ err }, "phase6_stale_recovery_error");
+    });
+  }, 30_000);
+
   let shuttingDown = false;
   const shutdown = async (signal: string) => {
     if (shuttingDown) return;
     shuttingDown = true;
     logger.info({ signal }, "nexvision_worker_shutting_down");
+    clearInterval(phase6Timer);
+    await schedulerRedis.quit();
     await handle.close();
     await db.close();
     process.exit(0);

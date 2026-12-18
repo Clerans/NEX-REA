@@ -7,6 +7,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Phase 6 — Advanced Agent Intelligence, Multi-Agent Collaboration & Workflow Automation:**
+  - `packages/agent-profiles`: 6 built-in specialist profiles (`research-agent`, `software-engineering-agent`, `data-analysis-agent`, `documentation-agent`, `business-analyst-agent`, `workflow-agent`), `intersectProfileToolPermission`, `intersectProfileBudget`, and `isProviderAllowedByProfile` (never granting permissions above org/workspace/user policies).
+  - `packages/agents`: Supervisor multi-agent orchestration (`SupervisorCoordinator`), `SharedBudgetCoordinator` (charging all child runs against parent run limits), extended FSM states (`DELEGATING`, `WAITING_FOR_AGENT`, `REVIEWING`, `REPLANNING`, `PAUSED`), recursive cancellation propagation, and `wrapUntrustedAgentOutput` / `wrapUntrustedWebContent` prompt-injection escaping.
+  - `packages/browser`: Isolated Playwright headless Chromium research runner (`BrowserResearchRunner`) with ephemeral contexts (no shared cookies/storage, downloads disabled), `page.route` SSRF/DNS interception via `@nexvision/shared`, page/timeout bounds, and evidence citation extraction.
+  - `packages/coding`: Controlled `CodingWorkspaceManager` with `resolveSafeRepoPath` (blocks `..` escapes, symlinks, `.env`, `.git/config`), `validateAllowedCodingCommand` (`shell: false`, strict subcommand allowlist), unified diff generation, and SHA-256 `ToolApproval`-gated `applyApprovedPatches`.
+  - `packages/workflows`: DAG-validated `WorkflowExecutionEngine` (Kahn cycle detection, `LOGIC_LOOP` `<= 20` bound, permission/approval pause gates) and timezone-aware `parseCronExpression`, `computeNextRunAt`, and `computeScheduleSlotKey` idempotency keys.
+  - `packages/memory`: Extended `ProjectMemoryType` with `AGENT_PROFILE_MEMORY`, `TASK_SUMMARY`, `WORKFLOW_SUMMARY`, and `RESEARCH_EVIDENCE`.
+  - Additive Prisma migration `20261213151154_add_phase6_multiagent_workflows_schedules` adding 17 tables across specialist profiles, multi-agent tasks/collaboration, browser research, coding workspaces/diffs, workflows/executions, and automation schedules (`PHASE6_DATABASE_DESIGN.md`).
+  - `apps/api`: 10 Phase 6 RBAC permissions, REST routes under `/api/v1/{agent-profiles,agent-runs,research,repositories,coding,workflows,schedules}`, and 30s background worker loops (`tickDueSchedules` + `recoverStaleRuns`).
+  - `apps/web`: Lazy-loaded routes & UIs (`AgentStudioPage`, `AgentProfilesPage`, `ResearchPage`, `CodingWorkspacePage`, `WorkflowBuilderPage`, `SchedulesPage`) in `AppShell`.
+  - Updated production Dockerfiles, `docker-compose.prod.yml`, `.env.example`, Phase 6 reports (`PHASE6_INITIAL_AUDIT.md`, `PHASE6_ARCHITECTURE.md`, `PHASE6_DATABASE_DESIGN.md`, `PHASE6_SECURITY_REPORT.md`, `PHASE6_OBSERVABILITY_REPORT.md`, `PHASE6_DEPLOYMENT_GUIDE.md`, `PHASE6_IMPLEMENTATION_REPORT.md`), `phase6-security.integration.test.ts`, and Playwright E2E `apps/web/e2e/phase6-e2e.ts` (Journeys 1–11).
+
+### Earlier (Phase 5)
 - **Phase 5 — Secure Tool Permissions, MCP Host & Bounded Agent Platform:**
   - `packages/tools`: Standardized `ToolDefinition` contract, 4 non-downgradable `ToolRiskLevel` tiers (`LOW`, `MEDIUM`, `HIGH`, `CRITICAL`), deny-by-default multi-tier `evaluateToolPermission` engine (Org > Workspace > Project/User), canonical SHA-256 `computeApprovalRequestHash` / `verifyApprovalRequestHash`, prototype-safe Zod/JSON schema validation, secret-redacting byte-capped output sanitizer, finite-state `ToolExecutionEngine`, and 8 built-in read-only workspace/knowledge/conversation tools.
   - `packages/mcp`: Standards-compliant MCP host built on `@modelcontextprotocol/sdk@1.32.2` supporting Streamable HTTP (`createSsrfSafeFetch` via `@nexvision/shared`) and admin-allowlisted `stdio` transports, untrusted schema validation & destructive-hint `CRITICAL` classification, and `DENY`-by-default tool discovery.

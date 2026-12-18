@@ -17,6 +17,7 @@
     "build": "tsc"
   },
   "dependencies": {
+    "@nexvision/agent-profiles": "0.1.0",
     "@nexvision/conversations": "0.1.0",
     "@nexvision/observability": "0.1.0",
     "@nexvision/providers": "0.1.0",

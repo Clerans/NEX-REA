@@ -39,6 +39,24 @@ const ToolsPage = lazy(() => import("@/pages/ToolsPage").then((m) => ({ default:
 const ApprovalsPage = lazy(() =>
   import("@/pages/ApprovalsPage").then((m) => ({ default: m.ApprovalsPage })),
 );
+const AgentStudioPage = lazy(() =>
+  import("@/pages/AgentStudioPage").then((m) => ({ default: m.AgentStudioPage })),
+);
+const AgentProfilesPage = lazy(() =>
+  import("@/pages/AgentProfilesPage").then((m) => ({ default: m.AgentProfilesPage })),
+);
+const ResearchPage = lazy(() =>
+  import("@/pages/ResearchPage").then((m) => ({ default: m.ResearchPage })),
+);
+const CodingWorkspacePage = lazy(() =>
+  import("@/pages/CodingWorkspacePage").then((m) => ({ default: m.CodingWorkspacePage })),
+);
+const WorkflowBuilderPage = lazy(() =>
+  import("@/pages/WorkflowBuilderPage").then((m) => ({ default: m.WorkflowBuilderPage })),
+);
+const SchedulesPage = lazy(() =>
+  import("@/pages/SchedulesPage").then((m) => ({ default: m.SchedulesPage })),
+);
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -164,6 +182,54 @@ export function App() {
                         element={
                           <Suspense fallback={<RouteLoadingFallback label="Loading approvals..." />}>
                             <ApprovalsPage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="agent-studio"
+                        element={
+                          <Suspense fallback={<RouteLoadingFallback label="Loading Agent Studio..." />}>
+                            <AgentStudioPage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="agent-profiles"
+                        element={
+                          <Suspense fallback={<RouteLoadingFallback label="Loading profiles..." />}>
+                            <AgentProfilesPage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="research"
+                        element={
+                          <Suspense fallback={<RouteLoadingFallback label="Loading research..." />}>
+                            <ResearchPage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="coding"
+                        element={
+                          <Suspense fallback={<RouteLoadingFallback label="Loading coding workspace..." />}>
+                            <CodingWorkspacePage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="workflows"
+                        element={
+                          <Suspense fallback={<RouteLoadingFallback label="Loading workflows..." />}>
+                            <WorkflowBuilderPage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="schedules"
+                        element={
+                          <Suspense fallback={<RouteLoadingFallback label="Loading schedules..." />}>
+                            <SchedulesPage />
                           </Suspense>
                         }
                       />

@@ -13,14 +13,61 @@ import type {
 export type AgentRunStatus =
   | "CREATED"
   | "PLANNING"
+  | "DELEGATING"
+  | "WAITING_FOR_AGENT"
   | "RUNNING"
   | "WAITING_FOR_APPROVAL"
   | "WAITING_FOR_TOOL"
+  | "REVIEWING"
+  | "REPLANNING"
+  | "PAUSED"
   | "COMPLETED"
   | "FAILED"
   | "CANCELLED"
   | "TIMED_OUT"
   | "BUDGET_EXCEEDED";
+
+export interface MultiAgentDelegationLimits {
+  readonly maxDepth: number;
+  readonly maxAgentsPerRun: number;
+  readonly maxConcurrentSubtasks: number;
+  readonly maxDelegations: number;
+}
+
+export const DEFAULT_DELEGATION_LIMITS: MultiAgentDelegationLimits = {
+  maxDepth: 2,
+  maxAgentsPerRun: 5,
+  maxConcurrentSubtasks: 3,
+  maxDelegations: 8,
+};
+
+export interface DelegatedSubtaskSpec {
+  readonly taskId: string;
+  readonly title: string;
+  readonly objective: string;
+  readonly profileSlug: string;
+  readonly depth: number;
+  readonly dependsOnTaskIds: readonly string[];
+}
+
+export interface DelegatedSubtaskResult {
+  readonly taskId: string;
+  readonly profileSlug: string;
+  readonly status: "COMPLETED" | "FAILED" | "CANCELLED";
+  readonly summary: string;
+  readonly citations: readonly string[];
+  readonly evidenceVerified: boolean;
+  readonly usedInputTokens: number;
+  readonly usedOutputTokens: number;
+  readonly usedToolCalls: number;
+  readonly usedModelCalls: number;
+  readonly usedCostPicoUsd: bigint;
+}
+
+export interface SupervisorValidationResult {
+  readonly valid: boolean;
+  readonly reasons: readonly string[];
+}
 
 export interface AgentBudgetConfig {
   readonly maxSteps: number;

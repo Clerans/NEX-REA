@@ -49,6 +49,12 @@ import { createMcpRouter } from "./routes/mcp.js";
 import { createToolsRouter } from "./routes/tools.js";
 import { createApprovalsRouter } from "./routes/approvals.js";
 import { createAgentsRouter } from "./routes/agents.js";
+import { createAgentProfilesRouter } from "./routes/agentProfiles.js";
+import { createAgentRunsRouter } from "./routes/agentRuns.js";
+import { createResearchRouter } from "./routes/research.js";
+import { createCodingRouter } from "./routes/coding.js";
+import { createWorkflowsRouter } from "./routes/workflows.js";
+import { createSchedulesRouter } from "./routes/schedules.js";
 import { AgentPlatformService } from "./agents/agentPlatformService.js";
 
 export interface AppDependencies {
@@ -275,6 +281,12 @@ export const createAppWithRuntime = (deps: AppDependencies): CreatedAppHandle =>
   app.use("/api/v1", createToolsRouter({ prisma, authenticate, agentPlatform }));
   app.use("/api/v1", createApprovalsRouter({ prisma, authenticate, agentPlatform }));
   app.use("/api/v1", createAgentsRouter({ prisma, authenticate, agentPlatform, retrievalService }));
+  app.use("/api/v1", createAgentProfilesRouter({ prisma, authenticate }));
+  app.use("/api/v1", createAgentRunsRouter({ prisma, authenticate, agentPlatform }));
+  app.use("/api/v1", createResearchRouter({ prisma, authenticate, config }));
+  app.use("/api/v1", createCodingRouter({ prisma, authenticate, config }));
+  app.use("/api/v1", createWorkflowsRouter({ prisma, authenticate, agentPlatform, retrievalService }));
+  app.use("/api/v1", createSchedulesRouter({ prisma, redis, authenticate, config, logger }));
 
   app.use((_req, _res, next) => {
     next(appError("NOT_FOUND", "Endpoint not found.", 404));

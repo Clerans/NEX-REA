@@ -26,6 +26,10 @@ export class AgentBudgetTracker {
     };
   }
 
+  public getLimits(): AgentBudgetConfig {
+    return this.config;
+  }
+
   public snapshot(): AgentBudgetUsageState {
     return { ...this.state };
   }
@@ -136,5 +140,23 @@ export class AgentBudgetTracker {
       };
     }
     return null;
+  }
+
+  public recordExactConsumption(params: {
+    readonly inputTokens: number;
+    readonly outputTokens: number;
+    readonly costPicoUsd: bigint;
+    readonly modelCalls: number;
+    readonly toolCalls: number;
+  }): BudgetViolation | null {
+    this.state = {
+      ...this.state,
+      usedModelCalls: this.state.usedModelCalls + Math.max(0, params.modelCalls),
+      usedToolCalls: this.state.usedToolCalls + Math.max(0, params.toolCalls),
+      usedInputTokens: this.state.usedInputTokens + Math.max(0, params.inputTokens),
+      usedOutputTokens: this.state.usedOutputTokens + Math.max(0, params.outputTokens),
+      usedCostPicoUsd: this.state.usedCostPicoUsd + (params.costPicoUsd > 0n ? params.costPicoUsd : 0n),
+    };
+    return this.checkBeforeModelCall();
   }
 }

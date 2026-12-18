@@ -8,8 +8,11 @@ FROM base AS deps-dev
 COPY package.json package-lock.json prisma.config.ts ./
 COPY apps/api/package.json ./apps/api/
 COPY apps/web/package.json ./apps/web/
+COPY packages/agent-profiles/package.json ./packages/agent-profiles/
 COPY packages/agents/package.json ./packages/agents/
 COPY packages/artifacts/package.json ./packages/artifacts/
+COPY packages/browser/package.json ./packages/browser/
+COPY packages/coding/package.json ./packages/coding/
 COPY packages/conversations/package.json ./packages/conversations/
 COPY packages/knowledge/package.json ./packages/knowledge/
 COPY packages/mcp/package.json ./packages/mcp/
@@ -19,6 +22,7 @@ COPY packages/providers/package.json ./packages/providers/
 COPY packages/routing/package.json ./packages/routing/
 COPY packages/shared/package.json ./packages/shared/
 COPY packages/tools/package.json ./packages/tools/
+COPY packages/workflows/package.json ./packages/workflows/
 RUN --mount=type=cache,id=nexvision-npm,target=/root/.npm,sharing=locked \
   npm config set fetch-retries 5 \
   && npm config set fetch-retry-mintimeout 20000 \
@@ -41,15 +45,22 @@ RUN npm run build --workspace=@nexvision/shared \
   && npm run build --workspace=@nexvision/memory \
   && npm run build --workspace=@nexvision/tools \
   && npm run build --workspace=@nexvision/mcp \
+  && npm run build --workspace=@nexvision/agent-profiles \
   && npm run build --workspace=@nexvision/agents \
+  && npm run build --workspace=@nexvision/browser \
+  && npm run build --workspace=@nexvision/coding \
+  && npm run build --workspace=@nexvision/workflows \
   && npm run build --workspace=@nexvision/api
 
 FROM base AS prod-deps
 COPY package.json package-lock.json ./
 COPY apps/api/package.json ./apps/api/
 COPY apps/web/package.json ./apps/web/
+COPY packages/agent-profiles/package.json ./packages/agent-profiles/
 COPY packages/agents/package.json ./packages/agents/
 COPY packages/artifacts/package.json ./packages/artifacts/
+COPY packages/browser/package.json ./packages/browser/
+COPY packages/coding/package.json ./packages/coding/
 COPY packages/conversations/package.json ./packages/conversations/
 COPY packages/knowledge/package.json ./packages/knowledge/
 COPY packages/mcp/package.json ./packages/mcp/
@@ -59,6 +70,7 @@ COPY packages/providers/package.json ./packages/providers/
 COPY packages/routing/package.json ./packages/routing/
 COPY packages/shared/package.json ./packages/shared/
 COPY packages/tools/package.json ./packages/tools/
+COPY packages/workflows/package.json ./packages/workflows/
 RUN --mount=type=cache,id=nexvision-npm,target=/root/.npm,sharing=locked \
   npm config set fetch-retries 5 \
   && npm config set fetch-retry-mintimeout 20000 \
