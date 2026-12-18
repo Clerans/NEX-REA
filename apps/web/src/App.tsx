@@ -63,6 +63,9 @@ const OrganizationSettingsPage = lazy(() =>
 const InvitationAcceptPage = lazy(() =>
   import("@/pages/InvitationAcceptPage").then((m) => ({ default: m.InvitationAcceptPage })),
 );
+const BillingPage = lazy(() =>
+  import("@/pages/BillingPage").then((m) => ({ default: m.BillingPage })),
+);
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -252,6 +255,14 @@ export function App() {
                         element={
                           <Suspense fallback={<RouteLoadingFallback label="Loading invitation..." />}>
                             <InvitationAcceptPage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="billing"
+                        element={
+                          <Suspense fallback={<RouteLoadingFallback label="Loading billing..." />}>
+                            <BillingPage />
                           </Suspense>
                         }
                       />

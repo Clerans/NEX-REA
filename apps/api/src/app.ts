@@ -56,8 +56,10 @@ import { createCodingRouter } from "./routes/coding.js";
 import { createWorkflowsRouter } from "./routes/workflows.js";
 import { createSchedulesRouter } from "./routes/schedules.js";
 import { createInvitationsRouter } from "./routes/invitations.js";
+import { createBillingRouter, createBillingWebhookRouter } from "./routes/billing.js";
 import { AgentPlatformService } from "./agents/agentPlatformService.js";
 import { createNoopInvitationNotifier, TenancyService } from "./tenancy/tenancyService.js";
+import { BillingService } from "./billing/billingService.js";
 
 export interface AppDependencies {
   readonly config: AppConfig;
@@ -109,7 +111,14 @@ export const createAppWithRuntime = (deps: AppDependencies): CreatedAppHandle =>
       ],
     }),
   );
-  app.use(express.json({ limit: "2mb" }));
+  app.use(
+    express.json({
+      limit: "2mb",
+      verify: (req, _res, buf) => {
+        (req as { rawBody?: string }).rawBody = buf.toString("utf8");
+      },
+    }),
+  );
   app.use(cookieParser());
   app.use(requestLoggerMiddleware(logger));
 
@@ -214,6 +223,9 @@ export const createAppWithRuntime = (deps: AppDependencies): CreatedAppHandle =>
       requireWorkerHealth: config.requireWorkerHealth,
     }),
   );
+  const tenancyService = new TenancyService(prisma, createNoopInvitationNotifier(logger));
+  const billingService = new BillingService(prisma, config, logger);
+  app.use("/api/v1/billing/webhooks", createBillingWebhookRouter({ billingService, config }));
   app.use("/api/v1", apiLimiter);
   app.use(
     "/api/v1/auth",
@@ -224,10 +236,10 @@ export const createAppWithRuntime = (deps: AppDependencies): CreatedAppHandle =>
       authRateLimiter: authLimiter,
     }),
   );
-  const tenancyService = new TenancyService(prisma, createNoopInvitationNotifier(logger));
   app.use("/api/v1/workspaces", createWorkspacesRouter({ prisma, authenticate, tenancyService }));
   app.use("/api/v1/organizations", createOrganizationsRouter({ prisma, authenticate, tenancyService }));
   app.use("/api/v1", createInvitationsRouter({ prisma, authenticate, tenancyService }));
+  app.use("/api/v1", createBillingRouter({ prisma, authenticate, billingService }));
   app.use("/api/v1", createProvidersRouter({ prisma, authenticate, vaultService }));
   app.use(
     "/api/v1",

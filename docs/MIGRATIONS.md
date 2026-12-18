@@ -201,3 +201,37 @@ Stage 1 is strictly additive across 3 new tables, 5 new enums, and additive stat
    DROP TYPE IF EXISTS "OrganizationStatus";
    ```
 3. Mark the rolled-back migration via `npx prisma migrate resolve --rolled-back 20261218174614_add_phase7_stage1_enterprise_multitenancy`.
+
+### 3.8 Rolling Back Phase 7 Stage 2 (`20261218183400_add_phase7_stage2_subscription_billing`)
+Stage 2 is strictly additive across 17 new tables and 8 new enum types without mutating Phase 1–7 Stage 1 data. Reverse order rollback:
+1. Drain API and worker containers.
+2. Drop Stage 2 tables and enums in reverse foreign-key dependency order:
+   ```sql
+   DROP TABLE IF EXISTS "billing_adjustments";
+   DROP TABLE IF EXISTS "subscription_usages";
+   DROP TABLE IF EXISTS "billing_ledger_entries";
+   DROP TABLE IF EXISTS "billing_webhook_events";
+   DROP TABLE IF EXISTS "refunds";
+   DROP TABLE IF EXISTS "payment_attempts";
+   DROP TABLE IF EXISTS "payments";
+   DROP TABLE IF EXISTS "invoice_lines";
+   DROP TABLE IF EXISTS "invoices";
+   DROP TABLE IF EXISTS "entitlements";
+   DROP TABLE IF EXISTS "subscription_events";
+   DROP TABLE IF EXISTS "subscription_items";
+   DROP TABLE IF EXISTS "subscriptions";
+   DROP TABLE IF EXISTS "billing_customers";
+   DROP TABLE IF EXISTS "plan_features";
+   DROP TABLE IF EXISTS "plan_prices";
+   DROP TABLE IF EXISTS "plans";
+
+   DROP TYPE IF EXISTS "WebhookProcessingStatus";
+   DROP TYPE IF EXISTS "RefundStatus";
+   DROP TYPE IF EXISTS "PaymentStatus";
+   DROP TYPE IF EXISTS "InvoiceStatus";
+   DROP TYPE IF EXISTS "SubscriptionStatus";
+   DROP TYPE IF EXISTS "BillingInterval";
+   DROP TYPE IF EXISTS "PlanStatus";
+   DROP TYPE IF EXISTS "PlanTier";
+   ```
+3. Mark the rolled-back migration via `npx prisma migrate resolve --rolled-back 20261218183400_add_phase7_stage2_subscription_billing`.

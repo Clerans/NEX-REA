@@ -10,6 +10,7 @@ import { startDocumentWorker } from "./documents/documentQueue.js";
 import { ProviderVaultService } from "./vault/providerVaultService.js";
 import { HybridRetrievalService } from "./knowledge/hybridRetrievalService.js";
 import { tickDueSchedules } from "./routes/schedules.js";
+import { BillingService } from "./billing/billingService.js";
 
 const main = async (): Promise<void> => {
   const config = loadConfig();
@@ -72,12 +73,17 @@ const main = async (): Promise<void> => {
   };
   await recoverStaleRuns();
 
+  const billingService = new BillingService(db.prisma, config, logger);
+
   const phase6Timer = setInterval(() => {
     void tickDueSchedules(db.prisma, schedulerRedis, logger).catch((err) => {
       logger.error({ err }, "phase6_schedule_tick_error");
     });
     void recoverStaleRuns().catch((err) => {
       logger.error({ err }, "phase6_stale_recovery_error");
+    });
+    void billingService.runBackgroundBillingTick().catch((err) => {
+      logger.error({ err }, "phase7_billing_tick_error");
     });
   }, 30_000);
 

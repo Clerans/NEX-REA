@@ -47,6 +47,10 @@ const envSchema = z.object({
     .transform((v) => (v === undefined ? undefined : v === "true")),
   ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(86400).default(900),
   REFRESH_TOKEN_TTL_SECONDS: z.coerce.number().int().min(300).max(30 * 86400).default(7 * 86400),
+  BILLING_WEBHOOK_SECRET: z.string().optional(),
+  BILLING_TAX_BASIS_POINTS: z.coerce.number().int().min(0).max(5000).default(0),
+  BILLING_TAX_LABEL: z.string().trim().min(1).max(40).default("Tax"),
+  BILLING_GRACE_PERIOD_DAYS: z.coerce.number().int().min(1).max(30).default(7),
 });
 
 export interface AppConfig {
@@ -76,6 +80,10 @@ export interface AppConfig {
   readonly storageLocalDir?: string;
   readonly accessTokenTtlSeconds: number;
   readonly refreshTokenTtlSeconds: number;
+  readonly billingWebhookSecret?: string;
+  readonly billingTaxBasisPoints: number;
+  readonly billingTaxLabel: string;
+  readonly billingGracePeriodDays: number;
 }
 
 const parsePreviousKeys = (raw: string | undefined): Map<number, Buffer> => {
@@ -155,5 +163,11 @@ export const loadConfig = (env: NodeJS.ProcessEnv = process.env): AppConfig => {
     ...(parsed.STORAGE_LOCAL_DIR ? { storageLocalDir: parsed.STORAGE_LOCAL_DIR } : {}),
     accessTokenTtlSeconds: parsed.ACCESS_TOKEN_TTL_SECONDS,
     refreshTokenTtlSeconds: parsed.REFRESH_TOKEN_TTL_SECONDS,
+    ...(parsed.BILLING_WEBHOOK_SECRET
+      ? { billingWebhookSecret: parsed.BILLING_WEBHOOK_SECRET }
+      : {}),
+    billingTaxBasisPoints: parsed.BILLING_TAX_BASIS_POINTS,
+    billingTaxLabel: parsed.BILLING_TAX_LABEL,
+    billingGracePeriodDays: parsed.BILLING_GRACE_PERIOD_DAYS,
   };
 };

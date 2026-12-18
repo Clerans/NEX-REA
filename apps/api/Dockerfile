@@ -11,6 +11,7 @@ COPY apps/web/package.json ./apps/web/
 COPY packages/agent-profiles/package.json ./packages/agent-profiles/
 COPY packages/agents/package.json ./packages/agents/
 COPY packages/artifacts/package.json ./packages/artifacts/
+COPY packages/billing/package.json ./packages/billing/
 COPY packages/browser/package.json ./packages/browser/
 COPY packages/coding/package.json ./packages/coding/
 COPY packages/conversations/package.json ./packages/conversations/
@@ -41,6 +42,7 @@ RUN npm run build --workspace=@nexvision/shared \
   && npm run build --workspace=@nexvision/routing \
   && npm run build --workspace=@nexvision/conversations \
   && npm run build --workspace=@nexvision/artifacts \
+  && npm run build --workspace=@nexvision/billing \
   && npm run build --workspace=@nexvision/knowledge \
   && npm run build --workspace=@nexvision/memory \
   && npm run build --workspace=@nexvision/tools \
@@ -59,6 +61,7 @@ COPY apps/web/package.json ./apps/web/
 COPY packages/agent-profiles/package.json ./packages/agent-profiles/
 COPY packages/agents/package.json ./packages/agents/
 COPY packages/artifacts/package.json ./packages/artifacts/
+COPY packages/billing/package.json ./packages/billing/
 COPY packages/browser/package.json ./packages/browser/
 COPY packages/coding/package.json ./packages/coding/
 COPY packages/conversations/package.json ./packages/conversations/

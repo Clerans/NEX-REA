@@ -297,6 +297,70 @@ enum OwnershipTransferStatus {
   EXPIRED
 }
 
+enum PlanTier {
+  FREE
+  STARTER
+  PRO
+  TEAM
+  BUSINESS
+  ENTERPRISE
+}
+
+enum PlanStatus {
+  ACTIVE
+  ARCHIVED
+  DRAFT
+}
+
+enum BillingInterval {
+  MONTHLY
+  ANNUAL
+  CUSTOM
+}
+
+enum SubscriptionStatus {
+  INCOMPLETE
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  PAUSED
+  CANCEL_AT_PERIOD_END
+  CANCELED
+  EXPIRED
+}
+
+enum InvoiceStatus {
+  DRAFT
+  OPEN
+  PAID
+  PAST_DUE
+  VOID
+  UNCOLLECTIBLE
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  CANCELED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
+enum RefundStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+
+enum WebhookProcessingStatus {
+  RECEIVED
+  PROCESSING
+  PROCESSED
+  FAILED
+  IGNORED
+}
+
 model User {
   id           String    @id @default(uuid()) @db.Uuid
   email        String    @unique @db.VarChar(320)
@@ -381,6 +445,15 @@ model Organization {
   toolPolicies       OrganizationToolPolicy[]
   invitations        OrganizationInvitation[]
   ownershipTransfers OwnershipTransferRequest[]
+  billingCustomer    BillingCustomer?
+  subscriptions      Subscription[]
+  entitlements       Entitlement[]
+  invoices           Invoice[]
+  payments           Payment[]
+  refunds            Refund[]
+  billingLedger      BillingLedgerEntry[]
+  billingAdjustments BillingAdjustment[]
+  subscriptionUsages SubscriptionUsage[]
 
   @@index([createdById])
   @@index([status])
@@ -1852,4 +1925,366 @@ model OwnershipTransferRequest {
   @@index([organizationId, status])
   @@index([toUserId, status])
   @@map("ownership_transfer_requests")
+}
+
+model Plan {
+  id                 String     @id @default(uuid()) @db.Uuid
+  slug               String     @unique @db.VarChar(64)
+  tier               PlanTier   @unique
+  name               String     @db.VarChar(120)
+  description        String     @db.VarChar(500)
+  status             PlanStatus @default(ACTIVE)
+  trialDays          Int        @default(0) @map("trial_days")
+  isCustomEnterprise Boolean    @default(false) @map("is_custom_enterprise")
+  effectiveFrom      DateTime   @default(now()) @map("effective_from")
+  createdAt          DateTime   @default(now()) @map("created_at")
+  updatedAt          DateTime   @updatedAt @map("updated_at")
+
+  prices        PlanPrice[]
+  features      PlanFeature[]
+  subscriptions Subscription[]
+  items         SubscriptionItem[]
+
+  @@index([status])
+  @@map("plans")
+}
+
+model PlanPrice {
+  id              String          @id @default(uuid()) @db.Uuid
+  planId          String          @map("plan_id") @db.Uuid
+  interval        BillingInterval
+  currency        String          @default("USD") @db.VarChar(8)
+  unitAmountMinor BigInt?         @map("unit_amount_minor")
+  version         Int             @default(1)
+  isActive        Boolean         @default(true) @map("is_active")
+  externalPriceId String?         @map("external_price_id") @db.VarChar(160)
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
+
+  plan          Plan               @relation(fields: [planId], references: [id], onDelete: Cascade)
+  subscriptions Subscription[]
+  items         SubscriptionItem[]
+
+  @@unique([planId, interval, currency, version])
+  @@index([planId, isActive])
+  @@map("plan_prices")
+}
+
+model PlanFeature {
+  id         String  @id @default(uuid()) @db.Uuid
+  planId     String  @map("plan_id") @db.Uuid
+  featureKey String  @map("feature_key") @db.VarChar(80)
+  valueType  String  @map("value_type") @db.VarChar(24)
+  boolValue  Boolean? @map("bool_value")
+  limitValue BigInt?  @map("limit_value")
+  textValue  String?  @map("text_value") @db.VarChar(256)
+  version    Int      @default(1)
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  plan Plan @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@unique([planId, featureKey, version])
+  @@map("plan_features")
+}
+
+model BillingCustomer {
+  id                 String   @id @default(uuid()) @db.Uuid
+  organizationId     String   @unique @map("organization_id") @db.Uuid
+  provider           String   @db.VarChar(64)
+  externalCustomerId String   @map("external_customer_id") @db.VarChar(160)
+  billingEmail       String   @map("billing_email") @db.VarChar(320)
+  taxId              String?  @map("tax_id") @db.VarChar(80)
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  invoices     Invoice[]
+
+  @@unique([provider, externalCustomerId])
+  @@map("billing_customers")
+}
+
+model Subscription {
+  id                     String             @id @default(uuid()) @db.Uuid
+  organizationId         String             @map("organization_id") @db.Uuid
+  planId                 String             @map("plan_id") @db.Uuid
+  planPriceId            String             @map("plan_price_id") @db.Uuid
+  status                 SubscriptionStatus
+  interval               BillingInterval
+  currency               String             @default("USD") @db.VarChar(8)
+  currentPeriodStart     DateTime           @map("current_period_start")
+  currentPeriodEnd       DateTime           @map("current_period_end")
+  trialEndsAt            DateTime?          @map("trial_ends_at")
+  gracePeriodEndsAt      DateTime?          @map("grace_period_ends_at")
+  cancelAtPeriodEnd      Boolean            @default(false) @map("cancel_at_period_end")
+  canceledAt             DateTime?          @map("canceled_at")
+  externalSubscriptionId String?            @unique @map("external_subscription_id") @db.VarChar(160)
+  version                Int                @default(1)
+  createdAt              DateTime           @default(now()) @map("created_at")
+  updatedAt              DateTime           @updatedAt @map("updated_at")
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  plan         Plan                @relation(fields: [planId], references: [id], onDelete: Restrict)
+  planPrice    PlanPrice           @relation(fields: [planPriceId], references: [id], onDelete: Restrict)
+  items        SubscriptionItem[]
+  events       SubscriptionEvent[]
+  entitlements Entitlement[]
+  invoices     Invoice[]
+  usages       SubscriptionUsage[]
+
+  @@index([organizationId, status])
+  @@index([status, currentPeriodEnd])
+  @@map("subscriptions")
+}
+
+model SubscriptionItem {
+  id              String   @id @default(uuid()) @db.Uuid
+  subscriptionId  String   @map("subscription_id") @db.Uuid
+  planId          String   @map("plan_id") @db.Uuid
+  planPriceId     String   @map("plan_price_id") @db.Uuid
+  quantity        Int      @default(1)
+  unitAmountMinor BigInt   @map("unit_amount_minor")
+  currency        String   @default("USD") @db.VarChar(8)
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  plan         Plan         @relation(fields: [planId], references: [id], onDelete: Restrict)
+  planPrice    PlanPrice    @relation(fields: [planPriceId], references: [id], onDelete: Restrict)
+
+  @@index([subscriptionId])
+  @@map("subscription_items")
+}
+
+model SubscriptionEvent {
+  id             String              @id @default(uuid()) @db.Uuid
+  subscriptionId String              @map("subscription_id") @db.Uuid
+  organizationId String              @map("organization_id") @db.Uuid
+  eventType      String              @map("event_type") @db.VarChar(80)
+  fromStatus     SubscriptionStatus? @map("from_status")
+  toStatus       SubscriptionStatus  @map("to_status")
+  actorUserId    String?             @map("actor_user_id") @db.Uuid
+  metadataJson   Json?               @map("metadata_json")
+  createdAt      DateTime            @default(now()) @map("created_at")
+
+  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@index([subscriptionId, createdAt])
+  @@index([organizationId, createdAt])
+  @@map("subscription_events")
+}
+
+model Entitlement {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  subscriptionId String?   @map("subscription_id") @db.Uuid
+  featureKey     String    @map("feature_key") @db.VarChar(80)
+  boolValue      Boolean?  @map("bool_value")
+  limitValue     BigInt?   @map("limit_value")
+  textValue      String?   @map("text_value") @db.VarChar(256)
+  isOverride     Boolean   @default(false) @map("is_override")
+  expiresAt      DateTime? @map("expires_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  subscription Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, featureKey])
+  @@map("entitlements")
+}
+
+model Invoice {
+  id                String        @id @default(uuid()) @db.Uuid
+  invoiceNumber     String        @unique @map("invoice_number") @db.VarChar(40)
+  organizationId    String        @map("organization_id") @db.Uuid
+  subscriptionId    String?       @map("subscription_id") @db.Uuid
+  billingCustomerId String?       @map("billing_customer_id") @db.Uuid
+  status            InvoiceStatus @default(OPEN)
+  currency          String        @default("USD") @db.VarChar(8)
+  subtotalMinor     BigInt        @map("subtotal_minor")
+  taxMinor          BigInt        @default(0) @map("tax_minor")
+  discountMinor     BigInt        @default(0) @map("discount_minor")
+  totalMinor        BigInt        @map("total_minor")
+  amountPaidMinor   BigInt        @default(0) @map("amount_paid_minor")
+  amountDueMinor    BigInt        @map("amount_due_minor")
+  periodStart       DateTime      @map("period_start")
+  periodEnd         DateTime      @map("period_end")
+  issuedAt          DateTime      @default(now()) @map("issued_at")
+  dueAt             DateTime?     @map("due_at")
+  paidAt            DateTime?     @map("paid_at")
+  createdAt         DateTime      @default(now()) @map("created_at")
+  updatedAt         DateTime      @updatedAt @map("updated_at")
+
+  organization    Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  subscription    Subscription?        @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  billingCustomer BillingCustomer?     @relation(fields: [billingCustomerId], references: [id], onDelete: SetNull)
+  lines           InvoiceLine[]
+  payments        Payment[]
+  refunds         Refund[]
+  ledgerEntries   BillingLedgerEntry[]
+  adjustments     BillingAdjustment[]
+
+  @@index([organizationId, issuedAt])
+  @@index([status])
+  @@map("invoices")
+}
+
+model InvoiceLine {
+  id              String   @id @default(uuid()) @db.Uuid
+  invoiceId       String   @map("invoice_id") @db.Uuid
+  description     String   @db.VarChar(300)
+  quantity        Int      @default(1)
+  unitAmountMinor BigInt   @map("unit_amount_minor")
+  amountMinor     BigInt   @map("amount_minor")
+  lineType        String   @default("CHARGE") @map("line_type") @db.VarChar(24)
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+  @@map("invoice_lines")
+}
+
+model Payment {
+  id                String        @id @default(uuid()) @db.Uuid
+  organizationId    String        @map("organization_id") @db.Uuid
+  invoiceId         String        @map("invoice_id") @db.Uuid
+  provider          String        @db.VarChar(64)
+  externalPaymentId String?       @map("external_payment_id") @db.VarChar(160)
+  status            PaymentStatus @default(PENDING)
+  currency          String        @default("USD") @db.VarChar(8)
+  amountMinor       BigInt        @map("amount_minor")
+  refundedMinor     BigInt        @default(0) @map("refunded_minor")
+  paidAt            DateTime?     @map("paid_at")
+  failureCode       String?       @map("failure_code") @db.VarChar(80)
+  failureMessage    String?       @map("failure_message") @db.VarChar(500)
+  createdAt         DateTime      @default(now()) @map("created_at")
+  updatedAt         DateTime      @updatedAt @map("updated_at")
+
+  organization  Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  invoice       Invoice              @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  attempts      PaymentAttempt[]
+  refunds       Refund[]
+  ledgerEntries BillingLedgerEntry[]
+
+  @@unique([provider, externalPaymentId])
+  @@index([organizationId, createdAt])
+  @@index([invoiceId])
+  @@map("payments")
+}
+
+model PaymentAttempt {
+  id                String        @id @default(uuid()) @db.Uuid
+  paymentId         String        @map("payment_id") @db.Uuid
+  attemptNumber     Int           @map("attempt_number")
+  status            PaymentStatus
+  externalAttemptId String?       @map("external_attempt_id") @db.VarChar(160)
+  errorCode         String?       @map("error_code") @db.VarChar(80)
+  errorMessage      String?       @map("error_message") @db.VarChar(500)
+  createdAt         DateTime      @default(now()) @map("created_at")
+
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@index([paymentId, attemptNumber])
+  @@map("payment_attempts")
+}
+
+model Refund {
+  id               String       @id @default(uuid()) @db.Uuid
+  organizationId   String       @map("organization_id") @db.Uuid
+  paymentId        String       @map("payment_id") @db.Uuid
+  invoiceId        String       @map("invoice_id") @db.Uuid
+  provider         String       @db.VarChar(64)
+  externalRefundId String?      @map("external_refund_id") @db.VarChar(160)
+  amountMinor      BigInt       @map("amount_minor")
+  currency         String       @default("USD") @db.VarChar(8)
+  status           RefundStatus @default(PENDING)
+  reason           String       @db.VarChar(300)
+  createdById      String?      @map("created_by_id") @db.Uuid
+  createdAt        DateTime     @default(now()) @map("created_at")
+  updatedAt        DateTime     @updatedAt @map("updated_at")
+
+  organization  Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  payment       Payment              @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  invoice       Invoice              @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  ledgerEntries BillingLedgerEntry[]
+
+  @@unique([provider, externalRefundId])
+  @@index([organizationId, createdAt])
+  @@map("refunds")
+}
+
+model BillingWebhookEvent {
+  id                String                  @id @default(uuid()) @db.Uuid
+  provider          String                  @db.VarChar(64)
+  externalEventId   String                  @map("external_event_id") @db.VarChar(160)
+  eventType         String                  @map("event_type") @db.VarChar(80)
+  signatureVerified Boolean                 @map("signature_verified")
+  status            WebhookProcessingStatus @default(RECEIVED)
+  payloadJson       Json                    @map("payload_json")
+  errorMessage      String?                 @map("error_message") @db.VarChar(500)
+  attempts          Int                     @default(0)
+  receivedAt        DateTime                @default(now()) @map("received_at")
+  processedAt       DateTime?               @map("processed_at")
+
+  @@unique([provider, externalEventId])
+  @@index([status, receivedAt])
+  @@map("billing_webhook_events")
+}
+
+model BillingLedgerEntry {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  invoiceId      String?  @map("invoice_id") @db.Uuid
+  paymentId      String?  @map("payment_id") @db.Uuid
+  refundId       String?  @map("refund_id") @db.Uuid
+  entryType      String   @map("entry_type") @db.VarChar(32)
+  amountMinor    BigInt   @map("amount_minor")
+  currency       String   @default("USD") @db.VarChar(8)
+  idempotencyKey String   @unique @map("idempotency_key") @db.VarChar(180)
+  description    String   @db.VarChar(300)
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  invoice      Invoice?     @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  payment      Payment?     @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  refund       Refund?      @relation(fields: [refundId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt])
+  @@map("billing_ledger_entries")
+}
+
+model SubscriptionUsage {
+  id               String   @id @default(uuid()) @db.Uuid
+  organizationId   String   @map("organization_id") @db.Uuid
+  subscriptionId   String   @map("subscription_id") @db.Uuid
+  periodStart      DateTime @map("period_start")
+  periodEnd        DateTime @map("period_end")
+  totalCostPicoUsd BigInt   @default(0) @map("total_cost_pico_usd")
+  totalRequests    BigInt   @default(0) @map("total_requests")
+  snapshotAt       DateTime @default(now()) @map("snapshot_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@unique([subscriptionId, periodStart, periodEnd])
+  @@index([organizationId, periodStart])
+  @@map("subscription_usages")
+}
+
+model BillingAdjustment {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  invoiceId      String?  @map("invoice_id") @db.Uuid
+  amountMinor    BigInt   @map("amount_minor")
+  currency       String   @default("USD") @db.VarChar(8)
+  reason         String   @db.VarChar(300)
+  createdById    String?  @map("created_by_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  invoice      Invoice?     @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt])
+  @@map("billing_adjustments")
 }

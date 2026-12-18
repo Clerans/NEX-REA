@@ -8,6 +8,7 @@ import {
   CalendarClock,
   Code2,
   Cpu,
+  CreditCard,
   FolderKanban,
   GitBranch,
   Globe,
@@ -244,6 +245,10 @@ export function AppShell() {
         <NavLink to="/usage" className={navLinkClass} onClick={() => setMobileMenuOpen(false)}>
           <BarChart3 className="h-3.5 w-3.5" />
           Usage
+        </NavLink>
+        <NavLink to="/billing" className={navLinkClass} onClick={() => setMobileMenuOpen(false)}>
+          <CreditCard className="h-3.5 w-3.5" />
+          Billing
         </NavLink>
         <NavLink to="/settings" className={navLinkClass} onClick={() => setMobileMenuOpen(false)}>
           <Settings className="h-3.5 w-3.5" />

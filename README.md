@@ -24,6 +24,7 @@ Independent, self-hostable, multi-provider conversational AI workspace engineere
 - **`packages/browser`**: Isolated Playwright headless Chromium research runner with SSRF/DNS interception, blocked downloads, and evidence citation extraction.
 - **`packages/coding`**: Authorized repository inspection, `shell: false` allowlisted verification commands, unified diff generation, and human-approved patch application.
 - **`packages/workflows`**: Kahn DAG-validated workflow execution engine, bounded loops, and timezone-aware cron/recurring schedule calculation.
+- **`packages/billing`**: Provider-independent SaaS subscription lifecycle FSM, configurable 6-tier plan catalog, server-side entitlement engine, `BigInt` minor-unit invoice/tax/refund/reconciliation logic, and HMAC-SHA256 webhook verification.
 
 ---
 

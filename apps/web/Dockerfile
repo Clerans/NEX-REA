@@ -9,6 +9,7 @@ COPY apps/web/package.json ./apps/web/
 COPY packages/agent-profiles/package.json ./packages/agent-profiles/
 COPY packages/agents/package.json ./packages/agents/
 COPY packages/artifacts/package.json ./packages/artifacts/
+COPY packages/billing/package.json ./packages/billing/
 COPY packages/browser/package.json ./packages/browser/
 COPY packages/coding/package.json ./packages/coding/
 COPY packages/conversations/package.json ./packages/conversations/

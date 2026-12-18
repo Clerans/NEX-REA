@@ -1,3 +1,4 @@
+import { DEFAULT_PLAN_CATALOG } from "@nexvision/billing";
 import type { PrismaClient } from "../generated/prisma/client.js";
 
 export const PERMISSIONS = [
@@ -242,5 +243,76 @@ export const ensureBaselineSeedData = async (prisma: PrismaClient): Promise<void
         isActive: true,
       },
     });
+  }
+
+  // Seed configurable 6-tier SaaS plan catalog without overwriting historical custom pricing
+  for (const planDef of DEFAULT_PLAN_CATALOG) {
+    const plan = await prisma.plan.upsert({
+      where: { slug: planDef.slug },
+      update: {
+        name: planDef.name,
+        description: planDef.description,
+        trialDays: planDef.trialDays,
+        isCustomEnterprise: planDef.isCustomEnterprise,
+      },
+      create: {
+        slug: planDef.slug,
+        tier: planDef.tier,
+        name: planDef.name,
+        description: planDef.description,
+        status: "ACTIVE",
+        trialDays: planDef.trialDays,
+        isCustomEnterprise: planDef.isCustomEnterprise,
+      },
+    });
+
+    for (const p of planDef.prices) {
+      await prisma.planPrice.upsert({
+        where: {
+          planId_interval_currency_version: {
+            planId: plan.id,
+            interval: p.interval,
+            currency: p.currency,
+            version: 1,
+          },
+        },
+        update: {},
+        create: {
+          planId: plan.id,
+          interval: p.interval,
+          currency: p.currency,
+          unitAmountMinor: p.unitAmountMinor,
+          version: 1,
+          isActive: true,
+        },
+      });
+    }
+
+    for (const f of planDef.features) {
+      await prisma.planFeature.upsert({
+        where: {
+          planId_featureKey_version: {
+            planId: plan.id,
+            featureKey: f.featureKey,
+            version: 1,
+          },
+        },
+        update: {
+          valueType: f.valueType,
+          boolValue: f.boolValue ?? null,
+          limitValue: f.limitValue ?? null,
+          textValue: f.textValue ?? null,
+        },
+        create: {
+          planId: plan.id,
+          featureKey: f.featureKey,
+          valueType: f.valueType,
+          boolValue: f.boolValue ?? null,
+          limitValue: f.limitValue ?? null,
+          textValue: f.textValue ?? null,
+          version: 1,
+        },
+      });
+    }
   }
 };

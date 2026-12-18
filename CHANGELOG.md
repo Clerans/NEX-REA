@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Phase 7 / Stage 2 — Subscription & Billing Engine:**
+  - `packages/billing` (`@nexvision/billing`): Provider-independent SaaS billing domain with exact `BigInt` minor-unit arithmetic (`money.ts`), 6 configurable plan tiers (`FREE`, `STARTER`, `PRO`, `TEAM`, `BUSINESS`, `ENTERPRISE`), explicit subscription lifecycle FSM (`subscriptionFsm.ts`), server-side entitlement resolution (`entitlements.ts`), invoice/tax/discount/refund balance math (`invoices.ts`), internal-vs-provider reconciliation (`reconciliation.ts`), and `PaymentGatewayAdapter` + HMAC-SHA256 replay-protected webhook verification (`providerAdapter.ts`) with a strictly non-production `LocalTestPaymentAdapter`.
+  - Additive Prisma migration `20261218183400_add_phase7_stage2_subscription_billing` adding 17 billing/subscription/invoice/payment/refund/webhook/ledger tables (`PHASE7_STAGE2_DATABASE_DESIGN.md`).
+  - `apps/api`: `BillingService`, raw-body HMAC webhook route (`/api/v1/billing/webhooks/:provider`), authenticated `/api/v1/billing/plans` & `/api/v1/organizations/:orgId/billing/*` endpoints enforced via `BILLING_ADMIN`/`OWNER` RBAC, and `runBackgroundBillingTick()` in `worker.ts`.
+  - `apps/web`: Lazy-loaded `BillingPage` (`/billing`) displaying plans, monthly/annual toggles, server-resolved entitlements, invoice history, payment ledger, and reconciliation.
+  - Tests & reports: `packages/billing/src/billing.test.ts`, `apps/api/src/integration/phase7-stage2-billing.integration.test.ts`, and all Stage 2 design/security/webhook/financial/test/implementation reports.
+
+### Earlier (Phase 7 / Stage 1)
 - **Phase 7 / Stage 1 — Enterprise Multi-Tenancy:**
   - Additive Prisma migration `20261218174614_add_phase7_stage1_enterprise_multitenancy` adding `OrganizationStatus`, `WorkspaceStatus`, `WorkspaceRole`, `InvitationStatus`, `OwnershipTransferStatus`, `WorkspaceMember`, `OrganizationInvitation`, and `OwnershipTransferRequest`.
   - `apps/api`: `BILLING_ADMIN` org role, 7 new RBAC permissions (`org:invitations:manage`, `org:ownership:transfer`, `org:suspend`, `billing:read`, `billing:manage`, `workspace:members:manage`, `workspace:archive`), `computeEffectiveWorkspacePermissions` (org+workspace intersection + archived-workspace write stripping + org suspension blocking), `TenancyService` (SHA-256 single-use race-safe invitations, atomic ownership transfer, org suspension/reactivation, workspace member/archival management), and routes under `/api/v1/organizations`, `/api/v1/workspaces`, and `/api/v1/invitations`.
