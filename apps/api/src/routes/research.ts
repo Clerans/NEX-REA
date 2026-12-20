@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Router, type RequestHandler } from "express";
 import { z } from "zod";
 import { appError } from "@nexvision/shared";
@@ -5,6 +6,7 @@ import { BrowserResearchRunner, DEFAULT_BROWSER_RESEARCH_POLICY } from "@nexvisi
 import type { PrismaClient } from "../generated/prisma/client.js";
 import type { AppConfig } from "../config/env.js";
 import { assertPermission, resolveProjectAccess, resolveWorkspaceAccess } from "../rbac/policy.js";
+import type { UsageQuotaService } from "../usage/usageQuotaService.js";
 
 const uuidParamSchema = z.object({ id: z.string().uuid() });
 
@@ -23,8 +25,9 @@ export const createResearchRouter = (params: {
   readonly prisma: PrismaClient;
   readonly authenticate: RequestHandler;
   readonly config: AppConfig;
+  readonly usageQuotaService?: UsageQuotaService;
 }): Router => {
-  const { prisma, authenticate, config } = params;
+  const { prisma, authenticate, config, usageQuotaService } = params;
   const router = Router();
   router.use(authenticate);
 
@@ -47,6 +50,20 @@ export const createResearchRouter = (params: {
 
     // Only allow localhost in explicit non-production tests
     const allowLocal = config.nodeEnv !== "production" && input.testAllowLocalhost;
+    const opId = randomUUID();
+    let reservationId: string | null = null;
+    if (usageQuotaService && access.organizationId) {
+      const reserved = await usageQuotaService.reserveQuota({
+        organizationId: access.organizationId,
+        workspaceId: access.workspaceId,
+        userId: req.principal!.userId,
+        resourceType: "BROWSER_RESEARCH",
+        unit: "EXECUTION",
+        requestedQuantity: 1n,
+        idempotencyKey: `research:${opId}`,
+      });
+      reservationId = reserved.reservationId;
+    }
 
     const session = await prisma.browserSession.create({
       data: {
@@ -122,8 +139,36 @@ export const createResearchRouter = (params: {
         });
       }
 
+      if (usageQuotaService && access.organizationId && reservationId) {
+        await usageQuotaService.commitQuota(reservationId, {
+          organizationId: access.organizationId,
+          workspaceId: access.workspaceId,
+          userId: req.principal!.userId,
+          actorType: "USER",
+          actorId: req.principal!.userId,
+          rootExecutionId: session.id,
+          operationId: session.id,
+          idempotencyKey: `research:${opId}`,
+          resourceType: "BROWSER_RESEARCH",
+          operation: "browser.research",
+          quantity: 1n,
+          unit: "EXECUTION",
+          estimatedCostPicoUsd: 0n,
+          estimatedCostMinor: 0n,
+          currency: "USD",
+          isBillable: true,
+          metadata: {
+            pagesVisited: report.pagesVisited,
+            sourcesCount: report.sources.length,
+          },
+        });
+      }
+
       res.status(201).json({ session: updated });
     } catch (err) {
+      if (usageQuotaService && reservationId) {
+        await usageQuotaService.releaseQuota(reservationId).catch(() => undefined);
+      }
       const msg = err instanceof Error ? err.message : "Browser research failed.";
       await prisma.browserSession.update({
         where: { id: session.id },

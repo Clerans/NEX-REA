@@ -15,6 +15,7 @@ import { requireWorkspacePermission } from "../middleware/authorize.js";
 import { assertPermission, resolveProjectAccess, resolveWorkspaceAccess } from "../rbac/policy.js";
 import { enqueueDocumentIngestionJob, type DocumentJobPayload } from "../documents/documentQueue.js";
 import type { HybridRetrievalService } from "../knowledge/hybridRetrievalService.js";
+import type { UsageQuotaService } from "../usage/usageQuotaService.js";
 
 const uuidParamSchema = z.object({ id: z.string().uuid() });
 
@@ -43,8 +44,9 @@ export const createDocumentsRouter = (params: {
   readonly queue: Queue<DocumentJobPayload>;
   readonly storage: ObjectStoragePort;
   readonly retrievalService: HybridRetrievalService;
+  readonly usageQuotaService?: UsageQuotaService;
 }): Router => {
-  const { prisma, authenticate, queue, storage, retrievalService } = params;
+  const { prisma, authenticate, queue, storage, retrievalService, usageQuotaService } = params;
   const router = Router();
 
   router.use(authenticate);
@@ -140,7 +142,29 @@ export const createDocumentsRouter = (params: {
       const sha256 = createHash("sha256").update(file.buffer).digest("hex");
       const storageKey = `${workspaceId}/${docId}-${validated.safeFilename}`;
 
-      await storage.putObject({ key: storageKey, body: file.buffer });
+      const orgId = req.workspaceAccess!.organizationId;
+      let reservationId: string | null = null;
+      if (usageQuotaService && orgId) {
+        const reserved = await usageQuotaService.reserveQuota({
+          organizationId: orgId,
+          workspaceId,
+          userId,
+          resourceType: "DOCUMENT_STORAGE",
+          unit: "BYTE",
+          requestedQuantity: BigInt(file.size),
+          idempotencyKey: `doc:upload:${docId}`,
+        });
+        reservationId = reserved.reservationId;
+      }
+
+      try {
+        await storage.putObject({ key: storageKey, body: file.buffer });
+      } catch (storageErr) {
+        if (usageQuotaService && reservationId) {
+          await usageQuotaService.releaseQuota(reservationId).catch(() => undefined);
+        }
+        throw storageErr;
+      }
 
       let created;
       try {
@@ -215,7 +239,33 @@ export const createDocumentsRouter = (params: {
           attemptVersion: 1,
           correlationId: req.correlationId,
         });
+        if (usageQuotaService && orgId && reservationId) {
+          await usageQuotaService.commitQuota(reservationId, {
+            organizationId: orgId,
+            workspaceId,
+            userId,
+            actorType: "USER",
+            actorId: userId,
+            operationId: created.id,
+            idempotencyKey: `doc:upload:${created.id}`,
+            resourceType: "DOCUMENT_STORAGE",
+            operation: "document.upload",
+            quantity: BigInt(file.size),
+            unit: "BYTE",
+            estimatedCostPicoUsd: 0n,
+            estimatedCostMinor: 0n,
+            currency: "USD",
+            isBillable: true,
+            metadata: {
+              filename: validated.safeFilename,
+              format: validated.format,
+            },
+          });
+        }
       } catch (err) {
+        if (usageQuotaService && reservationId) {
+          await usageQuotaService.releaseQuota(reservationId).catch(() => undefined);
+        }
         await storage.deleteObject(storageKey).catch(() => undefined);
         throw err;
       }
@@ -468,6 +518,17 @@ export const createDocumentsRouter = (params: {
     ]);
     if (doc.storageKey) {
       await storage.deleteObject(doc.storageKey).catch(() => undefined);
+    }
+
+    if (usageQuotaService && orgId && doc.byteSize > 0) {
+      await usageQuotaService.recordUsageAdjustment({
+        organizationId: orgId,
+        resourceType: "DOCUMENT_STORAGE",
+        quantityDelta: -BigInt(doc.byteSize),
+        reason: `Document deleted: ${doc.filename}`,
+        createdById: req.principal!.userId,
+        idempotencyKey: `doc:delete:${doc.id}`,
+      });
     }
 
     await prisma.auditLog.create({

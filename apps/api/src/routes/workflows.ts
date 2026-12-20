@@ -12,6 +12,7 @@ import type { PrismaClient } from "../generated/prisma/client.js";
 import { assertPermission, resolveWorkspaceAccess } from "../rbac/policy.js";
 import type { AgentPlatformService } from "../agents/agentPlatformService.js";
 import type { HybridRetrievalService } from "../knowledge/hybridRetrievalService.js";
+import type { UsageQuotaService } from "../usage/usageQuotaService.js";
 
 const uuidParamSchema = z.object({ id: z.string().uuid() });
 
@@ -74,8 +75,9 @@ export const createWorkflowsRouter = (params: {
   readonly authenticate: RequestHandler;
   readonly agentPlatform: AgentPlatformService;
   readonly retrievalService: HybridRetrievalService;
+  readonly usageQuotaService?: UsageQuotaService;
 }): Router => {
-  const { prisma, authenticate, agentPlatform, retrievalService } = params;
+  const { prisma, authenticate, agentPlatform, retrievalService, usageQuotaService } = params;
   const router = Router();
   router.use(authenticate);
 
@@ -262,6 +264,20 @@ export const createWorkflowsRouter = (params: {
       return;
     }
 
+    let reservationId: string | null = null;
+    if (usageQuotaService && access.organizationId) {
+      const reserved = await usageQuotaService.reserveQuota({
+        organizationId: access.organizationId,
+        workspaceId: access.workspaceId,
+        userId: req.principal!.userId,
+        resourceType: "WORKFLOW_EXECUTION",
+        unit: "EXECUTION",
+        requestedQuantity: 1n,
+        idempotencyKey: `workflow:${idempotencyKey}`,
+      });
+      reservationId = reserved.reservationId;
+    }
+
     const exec = await prisma.workflowExecution.create({
       data: {
         workflowId: wf.id,
@@ -379,6 +395,32 @@ export const createWorkflowsRouter = (params: {
       },
       include: { nodeExecutions: true },
     });
+
+    if (usageQuotaService && access.organizationId && reservationId) {
+      await usageQuotaService.commitQuota(reservationId, {
+        organizationId: access.organizationId,
+        workspaceId: access.workspaceId,
+        userId: req.principal!.userId,
+        actorType: "WORKFLOW",
+        actorId: wf.id,
+        rootExecutionId: exec.id,
+        operationId: exec.id,
+        idempotencyKey: `workflow:${exec.id}`,
+        resourceType: "WORKFLOW_EXECUTION",
+        operation: "workflow.run",
+        quantity: 1n,
+        unit: "EXECUTION",
+        estimatedCostPicoUsd: 0n,
+        estimatedCostMinor: 0n,
+        currency: "USD",
+        isBillable: true,
+        metadata: {
+          workflowId: wf.id,
+          nodeCount: result.nodeRecords.length,
+          status: result.status,
+        },
+      });
+    }
 
     res.status(201).json({ execution: updatedExec });
   });

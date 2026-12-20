@@ -60,6 +60,7 @@ import { createBillingRouter, createBillingWebhookRouter } from "./routes/billin
 import { AgentPlatformService } from "./agents/agentPlatformService.js";
 import { createNoopInvitationNotifier, TenancyService } from "./tenancy/tenancyService.js";
 import { BillingService } from "./billing/billingService.js";
+import { UsageQuotaService } from "./usage/usageQuotaService.js";
 
 export interface AppDependencies {
   readonly config: AppConfig;
@@ -157,10 +158,12 @@ export const createAppWithRuntime = (deps: AppDependencies): CreatedAppHandle =>
       ...(deps.testAllowHttpLocalhost ? { testAllowHttpLocalhost: true } : {}),
     });
   const modelRegistry = deps.modelRegistry ?? new ModelRegistry();
+  const billingService = new BillingService(prisma, config, logger);
+  const usageQuotaService = new UsageQuotaService(prisma, billingService, logger);
   const circuitBreaker = new RedisCircuitBreaker(redis);
   const router = new ModelRouter(modelRegistry, adapters, circuitBreaker);
   const conversationRepo = new PrismaConversationRepository(prisma);
-  const meteringRepo = new PrismaMeteringRepository(prisma);
+  const meteringRepo = new PrismaMeteringRepository(prisma, usageQuotaService);
   const meteringService = new MeteringService(meteringRepo);
   const streamBroker = new RedisStreamBroker(redis);
   const objectStorage = deps.objectStorage ?? new LocalObjectStorage(config.storageLocalDir);
@@ -224,7 +227,6 @@ export const createAppWithRuntime = (deps: AppDependencies): CreatedAppHandle =>
     }),
   );
   const tenancyService = new TenancyService(prisma, createNoopInvitationNotifier(logger));
-  const billingService = new BillingService(prisma, config, logger);
   app.use("/api/v1/billing/webhooks", createBillingWebhookRouter({ billingService, config }));
   app.use("/api/v1", apiLimiter);
   app.use(
@@ -264,6 +266,7 @@ export const createAppWithRuntime = (deps: AppDependencies): CreatedAppHandle =>
       queue: documentQueue,
       storage: objectStorage,
       retrievalService,
+      usageQuotaService,
     }),
   );
   app.use("/api/v1", createArtifactsRouter({ prisma, authenticate }));
@@ -291,6 +294,7 @@ export const createAppWithRuntime = (deps: AppDependencies): CreatedAppHandle =>
       prisma,
       authenticate,
       meteringRepo,
+      usageQuotaService,
     }),
   );
   app.use("/api/v1", createMcpRouter({ prisma, authenticate, agentPlatform }));
@@ -298,10 +302,10 @@ export const createAppWithRuntime = (deps: AppDependencies): CreatedAppHandle =>
   app.use("/api/v1", createApprovalsRouter({ prisma, authenticate, agentPlatform }));
   app.use("/api/v1", createAgentsRouter({ prisma, authenticate, agentPlatform, retrievalService }));
   app.use("/api/v1", createAgentProfilesRouter({ prisma, authenticate }));
-  app.use("/api/v1", createAgentRunsRouter({ prisma, authenticate, agentPlatform }));
-  app.use("/api/v1", createResearchRouter({ prisma, authenticate, config }));
-  app.use("/api/v1", createCodingRouter({ prisma, authenticate, config }));
-  app.use("/api/v1", createWorkflowsRouter({ prisma, authenticate, agentPlatform, retrievalService }));
+  app.use("/api/v1", createAgentRunsRouter({ prisma, authenticate, agentPlatform, usageQuotaService }));
+  app.use("/api/v1", createResearchRouter({ prisma, authenticate, config, usageQuotaService }));
+  app.use("/api/v1", createCodingRouter({ prisma, authenticate, config, usageQuotaService }));
+  app.use("/api/v1", createWorkflowsRouter({ prisma, authenticate, agentPlatform, retrievalService, usageQuotaService }));
   app.use("/api/v1", createSchedulesRouter({ prisma, redis, authenticate, config, logger }));
 
   app.use((_req, _res, next) => {

@@ -9,6 +9,7 @@ import { CodingWorkspaceManager, type ProposedFilePatch } from "@nexvision/codin
 import type { PrismaClient } from "../generated/prisma/client.js";
 import type { AppConfig } from "../config/env.js";
 import { assertPermission, resolveWorkspaceAccess } from "../rbac/policy.js";
+import type { UsageQuotaService } from "../usage/usageQuotaService.js";
 
 const uuidParamSchema = z.object({ id: z.string().uuid() });
 
@@ -70,8 +71,9 @@ export const createCodingRouter = (params: {
   readonly prisma: PrismaClient;
   readonly authenticate: RequestHandler;
   readonly config: AppConfig;
+  readonly usageQuotaService?: UsageQuotaService;
 }): Router => {
-  const { prisma, authenticate, config } = params;
+  const { prisma, authenticate, config, usageQuotaService } = params;
   const router = Router();
   router.use(authenticate);
 
@@ -149,6 +151,20 @@ export const createCodingRouter = (params: {
 
     const mgr = new CodingWorkspaceManager(repo.localPath);
     const files = await mgr.listFiles(100);
+    const codingOpId = randomUUID();
+    let reservationId: string | null = null;
+    if (usageQuotaService && access.organizationId) {
+      const reserved = await usageQuotaService.reserveQuota({
+        organizationId: access.organizationId,
+        workspaceId: access.workspaceId,
+        userId: req.principal!.userId,
+        resourceType: "TOOL_EXECUTION",
+        unit: "EXECUTION",
+        requestedQuantity: 1n,
+        idempotencyKey: `coding:${codingOpId}`,
+      });
+      reservationId = reserved.reservationId;
+    }
 
     const task = await prisma.codingWorkspace.create({
       data: {
@@ -161,6 +177,27 @@ export const createCodingRouter = (params: {
         status: "ANALYZING",
       },
     });
+    if (usageQuotaService && access.organizationId && reservationId) {
+      await usageQuotaService.commitQuota(reservationId, {
+        organizationId: access.organizationId,
+        workspaceId: access.workspaceId,
+        userId: req.principal!.userId,
+        actorType: "USER",
+        actorId: req.principal!.userId,
+        rootExecutionId: task.id,
+        operationId: task.id,
+        idempotencyKey: `coding:${codingOpId}`,
+        resourceType: "TOOL_EXECUTION",
+        operation: "coding.task",
+        quantity: 1n,
+        unit: "EXECUTION",
+        estimatedCostPicoUsd: 0n,
+        estimatedCostMinor: 0n,
+        currency: "USD",
+        isBillable: true,
+        metadata: { repositoryId: repo.id, branchName: input.branchName },
+      });
+    }
 
     if (input.verifyCommand) {
       const execResult = await mgr.runAllowedCommand(input.verifyCommand.command, input.verifyCommand.args);

@@ -1,8 +1,15 @@
 import type { BillingUsageInsert, MeteringRepository } from "@nexvision/conversations";
+import { computeTokenCostBigInt, resolvePricingRecord } from "@nexvision/usage";
 import type { Prisma, PrismaClient } from "../generated/prisma/client.js";
+import type { UsageQuotaService } from "../usage/usageQuotaService.js";
+
+const PICO_PER_CENT = 10_000_000_000n;
 
 export class PrismaMeteringRepository implements MeteringRepository {
-  constructor(private readonly prisma: PrismaClient) {}
+  constructor(
+    private readonly prisma: PrismaClient,
+    private readonly usageQuotaService?: UsageQuotaService,
+  ) {}
 
   public async recordBillingUsageAndRollup(input: BillingUsageInsert): Promise<void> {
     const now = new Date();
@@ -64,6 +71,61 @@ export class PrismaMeteringRepository implements MeteringRepository {
         },
       });
     });
+
+    if (this.usageQuotaService && input.organizationId) {
+      const period = await this.usageQuotaService.resolveBillingPeriod(input.organizationId, now);
+      const pricing = resolvePricingRecord(input.providerSlug, input.modelId);
+      const costCalc = computeTokenCostBigInt({
+        inputTokens: input.inputTokens,
+        outputTokens: input.outputTokens,
+        cachedTokens: input.cachedTokens,
+        pricing,
+      });
+      const estimatedPico =
+        input.estimatedCostPicoUsd > 0n ? input.estimatedCostPicoUsd : costCalc.estimatedCostPicoUsd;
+      const estimatedMinor =
+        estimatedPico === 0n ? 0n : (estimatedPico + PICO_PER_CENT - 1n) / PICO_PER_CENT;
+      const actualMinor =
+        input.providerCostPicoUsd !== null && input.providerCostPicoUsd !== undefined
+          ? input.providerCostPicoUsd === 0n
+            ? 0n
+            : (input.providerCostPicoUsd + PICO_PER_CENT - 1n) / PICO_PER_CENT
+          : null;
+
+      await this.usageQuotaService.recordUsageEvent({
+        organizationId: input.organizationId,
+        workspaceId: input.workspaceId,
+        userId: input.userId,
+        actorType: "USER",
+        actorId: input.userId,
+        operationId: input.generationId,
+        idempotencyKey: `ai:gen:${input.generationId}`,
+        resourceType: "AI_TOKENS",
+        operation: "conversation.generation",
+        provider: input.providerSlug,
+        model: input.modelId,
+        pricingVersion: costCalc.pricingVersion,
+        quantity: BigInt(input.inputTokens + input.outputTokens),
+        unit: "TOKEN",
+        inputTokens: input.inputTokens,
+        outputTokens: input.outputTokens,
+        cachedTokens: input.cachedTokens,
+        estimatedCostPicoUsd: estimatedPico,
+        actualCostPicoUsd: input.providerCostPicoUsd,
+        estimatedCostMinor: estimatedMinor,
+        actualCostMinor: actualMinor,
+        currency: input.currency,
+        isBillable: true,
+        billingPeriodStart: period.start,
+        billingPeriodEnd: period.end,
+        metadata: {
+          conversationId: input.conversationId,
+          reasoningTokens: input.reasoningTokens,
+          costKnown: costCalc.costKnown || input.estimatedCostPicoUsd > 0n,
+        },
+        occurredAt: now,
+      });
+    }
   }
 
   public async getWorkspaceUsageSummary(workspaceId: string) {

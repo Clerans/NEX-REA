@@ -21,6 +21,7 @@ COPY packages/providers/package.json ./packages/providers/
 COPY packages/routing/package.json ./packages/routing/
 COPY packages/shared/package.json ./packages/shared/
 COPY packages/tools/package.json ./packages/tools/
+COPY packages/usage/package.json ./packages/usage/
 COPY packages/workflows/package.json ./packages/workflows/
 RUN --mount=type=cache,id=nexvision-npm,target=/root/.npm,sharing=locked \
   npm config set fetch-retries 5 \

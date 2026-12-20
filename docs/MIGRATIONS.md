@@ -235,3 +235,23 @@ Stage 2 is strictly additive across 17 new tables and 8 new enum types without m
    DROP TYPE IF EXISTS "PlanTier";
    ```
 3. Mark the rolled-back migration via `npx prisma migrate resolve --rolled-back 20261218183400_add_phase7_stage2_subscription_billing`.
+
+### 3.9 Rolling Back Phase 7 Stage 3 (`20261220080441_add_phase7_stage3_usage_metering_quotas`)
+Stage 3 is strictly additive across 7 new tables and 4 new enum types without mutating Phase 1–7 Stage 2 data. Reverse order rollback:
+1. Drain API and worker containers.
+2. Drop Stage 3 tables and enums in reverse foreign-key dependency order:
+   ```sql
+   DROP TABLE IF EXISTS "usage_reconciliation_runs";
+   DROP TABLE IF EXISTS "usage_aggregate_monthly";
+   DROP TABLE IF EXISTS "usage_aggregate_daily";
+   DROP TABLE IF EXISTS "usage_adjustments";
+   DROP TABLE IF EXISTS "usage_reservations";
+   DROP TABLE IF EXISTS "usage_events";
+   DROP TABLE IF EXISTS "usage_pricing_versions";
+
+   DROP TYPE IF EXISTS "UsageReservationStatus";
+   DROP TYPE IF EXISTS "UsageActorType";
+   DROP TYPE IF EXISTS "UsageUnit";
+   DROP TYPE IF EXISTS "UsageResourceType";
+   ```
+3. Mark the rolled-back migration via `npx prisma migrate resolve --rolled-back 20261220080441_add_phase7_stage3_usage_metering_quotas`.

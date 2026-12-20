@@ -28,6 +28,7 @@
     "@nexvision/routing": "0.1.0",
     "@nexvision/shared": "0.1.0",
     "@nexvision/tools": "0.1.0",
+    "@nexvision/usage": "0.1.0",
     "@nexvision/workflows": "0.1.0",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",

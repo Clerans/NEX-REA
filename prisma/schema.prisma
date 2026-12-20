@@ -361,6 +361,44 @@ enum WebhookProcessingStatus {
   IGNORED
 }
 
+enum UsageResourceType {
+  AI_TOKENS
+  AI_REQUEST
+  TOOL_EXECUTION
+  AGENT_EXECUTION
+  BROWSER_RESEARCH
+  WORKFLOW_EXECUTION
+  DOCUMENT_STORAGE
+  FILE_UPLOAD
+  DOCUMENT_PROCESSING
+  OTHER
+}
+
+enum UsageUnit {
+  TOKEN
+  REQUEST
+  EXECUTION
+  BYTE
+  SECOND
+  JOB
+  UNIT
+}
+
+enum UsageActorType {
+  USER
+  AGENT
+  WORKFLOW
+  SCHEDULE
+  SYSTEM
+}
+
+enum UsageReservationStatus {
+  RESERVED
+  COMMITTED
+  RELEASED
+  EXPIRED
+}
+
 model User {
   id           String    @id @default(uuid()) @db.Uuid
   email        String    @unique @db.VarChar(320)
@@ -452,8 +490,14 @@ model Organization {
   payments           Payment[]
   refunds            Refund[]
   billingLedger      BillingLedgerEntry[]
-  billingAdjustments BillingAdjustment[]
-  subscriptionUsages SubscriptionUsage[]
+  billingAdjustments     BillingAdjustment[]
+  subscriptionUsages     SubscriptionUsage[]
+  usageEvents            UsageEvent[]
+  usageReservations      UsageReservation[]
+  usageAdjustments       UsageAdjustment[]
+  usageAggregatesDaily   UsageAggregateDaily[]
+  usageAggregatesMonthly UsageAggregateMonthly[]
+  usageReconciliations   UsageReconciliationRun[]
 
   @@index([createdById])
   @@index([status])
@@ -2287,4 +2331,167 @@ model BillingAdjustment {
 
   @@index([organizationId, createdAt])
   @@map("billing_adjustments")
+}
+
+model UsagePricingVersion {
+  id                      String   @id @default(uuid()) @db.Uuid
+  provider                String   @db.VarChar(64)
+  model                   String   @db.VarChar(160)
+  pricingVersion          String   @map("pricing_version") @db.VarChar(64)
+  inputPer1MTokensMicros  BigInt   @map("input_per_1m_tokens_micros")
+  outputPer1MTokensMicros BigInt   @map("output_per_1m_tokens_micros")
+  cachedPer1MTokensMicros BigInt   @map("cached_per_1m_tokens_micros")
+  currency                String   @default("USD") @db.VarChar(8)
+  effectiveFrom           DateTime @default(now()) @map("effective_from")
+  sourceRef               String   @map("source_ref") @db.VarChar(160)
+  createdAt               DateTime @default(now()) @map("created_at")
+
+  @@unique([provider, model, pricingVersion])
+  @@map("usage_pricing_versions")
+}
+
+model UsageEvent {
+  id                   String            @id @default(uuid()) @db.Uuid
+  organizationId       String            @map("organization_id") @db.Uuid
+  workspaceId          String?           @map("workspace_id") @db.Uuid
+  userId               String?           @map("user_id") @db.Uuid
+  actorType            UsageActorType    @map("actor_type")
+  actorId              String?           @map("actor_id") @db.VarChar(160)
+  rootExecutionId      String?           @map("root_execution_id") @db.VarChar(160)
+  parentExecutionId    String?           @map("parent_execution_id") @db.VarChar(160)
+  operationId          String            @map("operation_id") @db.VarChar(160)
+  idempotencyKey       String            @unique @map("idempotency_key") @db.VarChar(200)
+  resourceType         UsageResourceType @map("resource_type")
+  operation            String            @db.VarChar(120)
+  provider             String?           @db.VarChar(64)
+  model                String?           @db.VarChar(160)
+  pricingVersion       String?           @map("pricing_version") @db.VarChar(64)
+  quantity             BigInt
+  unit                 UsageUnit
+  inputTokens          Int               @default(0) @map("input_tokens")
+  outputTokens         Int               @default(0) @map("output_tokens")
+  cachedTokens         Int               @default(0) @map("cached_tokens")
+  estimatedCostPicoUsd BigInt            @default(0) @map("estimated_cost_pico_usd")
+  actualCostPicoUsd    BigInt?           @map("actual_cost_pico_usd")
+  estimatedCostMinor   BigInt            @default(0) @map("estimated_cost_minor")
+  actualCostMinor      BigInt?           @map("actual_cost_minor")
+  currency             String            @default("USD") @db.VarChar(8)
+  isBillable           Boolean           @default(true) @map("is_billable")
+  billingPeriodStart   DateTime          @map("billing_period_start")
+  billingPeriodEnd     DateTime          @map("billing_period_end")
+  metadataJson         Json?             @map("metadata_json")
+  occurredAt           DateTime          @default(now()) @map("occurred_at")
+  recordedAt           DateTime          @default(now()) @map("recorded_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, resourceType, billingPeriodStart, billingPeriodEnd])
+  @@index([workspaceId, occurredAt])
+  @@index([rootExecutionId])
+  @@index([userId, occurredAt])
+  @@map("usage_events")
+}
+
+model UsageReservation {
+  id                 String                 @id @default(uuid()) @db.Uuid
+  organizationId     String                 @map("organization_id") @db.Uuid
+  workspaceId        String?                @map("workspace_id") @db.Uuid
+  userId             String?                @map("user_id") @db.Uuid
+  resourceType       UsageResourceType      @map("resource_type")
+  idempotencyKey     String                 @unique @map("idempotency_key") @db.VarChar(200)
+  reservedQuantity   BigInt                 @map("reserved_quantity")
+  committedQuantity  BigInt?                @map("committed_quantity")
+  unit               UsageUnit
+  status             UsageReservationStatus @default(RESERVED)
+  billingPeriodStart DateTime               @map("billing_period_start")
+  billingPeriodEnd   DateTime               @map("billing_period_end")
+  expiresAt          DateTime               @map("expires_at")
+  committedAt        DateTime?              @map("committed_at")
+  releasedAt         DateTime?              @map("released_at")
+  createdAt          DateTime               @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, resourceType, status, expiresAt])
+  @@map("usage_reservations")
+}
+
+model UsageAdjustment {
+  id               String            @id @default(uuid()) @db.Uuid
+  organizationId   String            @map("organization_id") @db.Uuid
+  referenceEventId String?           @map("reference_event_id") @db.Uuid
+  resourceType     UsageResourceType @map("resource_type")
+  quantityDelta    BigInt            @map("quantity_delta")
+  costDeltaMinor   BigInt            @default(0) @map("cost_delta_minor")
+  currency         String            @default("USD") @db.VarChar(8)
+  reason           String            @db.VarChar(300)
+  createdById      String?           @map("created_by_id") @db.Uuid
+  idempotencyKey   String            @unique @map("idempotency_key") @db.VarChar(200)
+  createdAt        DateTime          @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, createdAt])
+  @@map("usage_adjustments")
+}
+
+model UsageAggregateDaily {
+  id                    String            @id @default(uuid()) @db.Uuid
+  organizationId        String            @map("organization_id") @db.Uuid
+  workspaceId           String            @map("workspace_id") @db.VarChar(64)
+  day                   DateTime          @db.Date
+  resourceType          UsageResourceType @map("resource_type")
+  provider              String            @default("none") @db.VarChar(64)
+  model                 String            @default("none") @db.VarChar(160)
+  totalQuantity         BigInt            @default(0) @map("total_quantity")
+  totalInputTokens      BigInt            @default(0) @map("total_input_tokens")
+  totalOutputTokens     BigInt            @default(0) @map("total_output_tokens")
+  totalCachedTokens     BigInt            @default(0) @map("total_cached_tokens")
+  totalEstimatedPicoUsd BigInt            @default(0) @map("total_estimated_pico_usd")
+  totalEstimatedMinor   BigInt            @default(0) @map("total_estimated_minor")
+  eventCount            Int               @default(0) @map("event_count")
+  updatedAt             DateTime          @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, workspaceId, day, resourceType, provider, model])
+  @@index([organizationId, day])
+  @@map("usage_aggregate_daily")
+}
+
+model UsageAggregateMonthly {
+  id                    String            @id @default(uuid()) @db.Uuid
+  organizationId        String            @map("organization_id") @db.Uuid
+  periodStart           DateTime          @map("period_start")
+  periodEnd             DateTime          @map("period_end")
+  resourceType          UsageResourceType @map("resource_type")
+  totalQuantity         BigInt            @default(0) @map("total_quantity")
+  totalEstimatedPicoUsd BigInt            @default(0) @map("total_estimated_pico_usd")
+  totalEstimatedMinor   BigInt            @default(0) @map("total_estimated_minor")
+  eventCount            Int               @default(0) @map("event_count")
+  updatedAt             DateTime          @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, periodStart, resourceType])
+  @@index([organizationId, periodStart])
+  @@map("usage_aggregate_monthly")
+}
+
+model UsageReconciliationRun {
+  id                     String   @id @default(uuid()) @db.Uuid
+  organizationId         String   @map("organization_id") @db.Uuid
+  periodStart            DateTime @map("period_start")
+  periodEnd              DateTime @map("period_end")
+  eventTotalQuantity     BigInt   @map("event_total_quantity")
+  aggregateTotalQuantity BigInt   @map("aggregate_total_quantity")
+  discrepancyCount       Int      @map("discrepancy_count")
+  status                 String   @db.VarChar(32)
+  reportJson             Json     @map("report_json")
+  createdAt              DateTime @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, createdAt])
+  @@map("usage_reconciliation_runs")
 }

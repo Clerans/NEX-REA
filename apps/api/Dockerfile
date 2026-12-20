@@ -23,6 +23,7 @@ COPY packages/providers/package.json ./packages/providers/
 COPY packages/routing/package.json ./packages/routing/
 COPY packages/shared/package.json ./packages/shared/
 COPY packages/tools/package.json ./packages/tools/
+COPY packages/usage/package.json ./packages/usage/
 COPY packages/workflows/package.json ./packages/workflows/
 RUN --mount=type=cache,id=nexvision-npm,target=/root/.npm,sharing=locked \
   npm config set fetch-retries 5 \
@@ -43,6 +44,7 @@ RUN npm run build --workspace=@nexvision/shared \
   && npm run build --workspace=@nexvision/conversations \
   && npm run build --workspace=@nexvision/artifacts \
   && npm run build --workspace=@nexvision/billing \
+  && npm run build --workspace=@nexvision/usage \
   && npm run build --workspace=@nexvision/knowledge \
   && npm run build --workspace=@nexvision/memory \
   && npm run build --workspace=@nexvision/tools \
@@ -73,6 +75,7 @@ COPY packages/providers/package.json ./packages/providers/
 COPY packages/routing/package.json ./packages/routing/
 COPY packages/shared/package.json ./packages/shared/
 COPY packages/tools/package.json ./packages/tools/
+COPY packages/usage/package.json ./packages/usage/
 COPY packages/workflows/package.json ./packages/workflows/
 RUN --mount=type=cache,id=nexvision-npm,target=/root/.npm,sharing=locked \
   npm config set fetch-retries 5 \

@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Phase 7 / Stage 3 — Unified Usage Metering & Quota Engine:**
+  - `packages/usage` (`@nexvision/usage`): Canonical immutable `UsageEvent` contracts, versioned `BigInt` pico-USD/minor-unit model pricing registry (`pricing.ts`), quota policy evaluation (`quotaPolicy.ts`), multi-agent attribution helpers (`attribution.ts`), and ledger-vs-aggregate reconciliation (`reconciliation.ts`).
+  - Additive Prisma migration `20261220080441_add_phase7_stage3_usage_metering_quotas` adding `UsagePricingVersion`, `UsageEvent`, `UsageReservation`, `UsageAdjustment`, `UsageAggregateDaily`, `UsageAggregateMonthly`, and `UsageReconciliationRun` (`PHASE7_STAGE3_DATABASE_DESIGN.md`).
+  - `apps/api`: `UsageQuotaService` with PostgreSQL `FOR UPDATE` quota reservations, `P2002` idempotent ingestion, document/research/coding/workflow/multi-agent execution instrumentation (preventing child-agent double counting via `isBillable: false` parent summaries), worker stale-reservation expiration, and REST endpoints under `/api/v1/organizations/:orgId/usage/*`, `/api/v1/workspaces/:workspaceId/usage/summary`, and `/api/v1/users/me/usage`.
+  - `apps/web`: Upgraded `UsagePage` (`/usage`) with organization quota utilization bars, canonical resource-type breakdown, and ledger reconciliation trigger.
+  - Docker & Docs: Added `@nexvision/usage` to `apps/api/Dockerfile` and `apps/web/Dockerfile`, Stage 3 rollback SQL to `docs/MIGRATIONS.md`, `usage.test.ts`, `phase7-stage3-usage.integration.test.ts`, and all Stage 3 architecture/accounting/security/attribution/performance/test/implementation reports.
+
 - **Phase 7 / Stage 2 — Subscription & Billing Engine:**
   - `packages/billing` (`@nexvision/billing`): Provider-independent SaaS billing domain with exact `BigInt` minor-unit arithmetic (`money.ts`), 6 configurable plan tiers (`FREE`, `STARTER`, `PRO`, `TEAM`, `BUSINESS`, `ENTERPRISE`), explicit subscription lifecycle FSM (`subscriptionFsm.ts`), server-side entitlement resolution (`entitlements.ts`), invoice/tax/discount/refund balance math (`invoices.ts`), internal-vs-provider reconciliation (`reconciliation.ts`), and `PaymentGatewayAdapter` + HMAC-SHA256 replay-protected webhook verification (`providerAdapter.ts`) with a strictly non-production `LocalTestPaymentAdapter`.
   - Additive Prisma migration `20261218183400_add_phase7_stage2_subscription_billing` adding 17 billing/subscription/invoice/payment/refund/webhook/ledger tables (`PHASE7_STAGE2_DATABASE_DESIGN.md`).

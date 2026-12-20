@@ -7,6 +7,7 @@ import { getBuiltinAgentProfile } from "@nexvision/agent-profiles";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { assertPermission, resolveWorkspaceAccess } from "../rbac/policy.js";
 import type { AgentPlatformService } from "../agents/agentPlatformService.js";
+import type { UsageQuotaService } from "../usage/usageQuotaService.js";
 
 const uuidParamSchema = z.object({ id: z.string().uuid() });
 
@@ -25,8 +26,9 @@ export const createAgentRunsRouter = (params: {
   readonly prisma: PrismaClient;
   readonly authenticate: RequestHandler;
   readonly agentPlatform: AgentPlatformService;
+  readonly usageQuotaService?: UsageQuotaService;
 }): Router => {
-  const { prisma, authenticate, agentPlatform } = params;
+  const { prisma, authenticate, agentPlatform, usageQuotaService } = params;
   const router = Router();
   router.use(authenticate);
 
@@ -122,6 +124,20 @@ export const createAgentRunsRouter = (params: {
       }
     }
 
+    let reservationId: string | null = null;
+    if (usageQuotaService && access.organizationId) {
+      const reserved = await usageQuotaService.reserveQuota({
+        organizationId: access.organizationId,
+        workspaceId: access.workspaceId,
+        userId: req.principal!.userId,
+        resourceType: "AGENT_EXECUTION",
+        unit: "EXECUTION",
+        requestedQuantity: 1n,
+        idempotencyKey: `agentrun:reserve:${idempotencyKey}`,
+      });
+      reservationId = reserved.reservationId;
+    }
+
     const parentRun = await prisma.agentRun.create({
       data: {
         workspaceId: access.workspaceId,
@@ -200,6 +216,32 @@ export const createAgentRunsRouter = (params: {
         });
         totalChildCost += 1_000_000n;
 
+        if (usageQuotaService && access.organizationId) {
+          const period = await usageQuotaService.resolveBillingPeriod(access.organizationId);
+          await usageQuotaService.recordUsageEvent({
+            organizationId: access.organizationId,
+            workspaceId: access.workspaceId,
+            userId: req.principal!.userId,
+            actorType: "AGENT",
+            actorId: childRun.id,
+            rootExecutionId: parentRun.id,
+            parentExecutionId: parentRun.id,
+            operationId: childRun.id,
+            idempotencyKey: `agentrun:child:${childRun.id}`,
+            resourceType: "AGENT_EXECUTION",
+            operation: "agent.subtask",
+            quantity: 1n,
+            unit: "EXECUTION",
+            estimatedCostPicoUsd: 1_000_000n,
+            estimatedCostMinor: 0n,
+            currency: "USD",
+            isBillable: true,
+            billingPeriodStart: period.start,
+            billingPeriodEnd: period.end,
+            metadata: { profileSlug: st.profileSlug, depth: 1 },
+          });
+        }
+
         const taskRow = await prisma.agentTask.create({
           data: {
             runId: parentRun.id,
@@ -261,6 +303,30 @@ export const createAgentRunsRouter = (params: {
         include: { budget: true, tasks: true, childRuns: true, collaborationEvents: true },
       });
 
+      if (usageQuotaService && access.organizationId && reservationId) {
+        // Parent run with delegated subtasks is marked isBillable: false so child agent events are never double-counted.
+        await usageQuotaService.commitQuota(reservationId, {
+          organizationId: access.organizationId,
+          workspaceId: access.workspaceId,
+          userId: req.principal!.userId,
+          actorType: "AGENT",
+          actorId: parentRun.id,
+          rootExecutionId: parentRun.id,
+          parentExecutionId: null,
+          operationId: parentRun.id,
+          idempotencyKey: `agentrun:parent:${parentRun.id}`,
+          resourceType: "AGENT_EXECUTION",
+          operation: "agent.supervisor_summary",
+          quantity: 0n,
+          unit: "EXECUTION",
+          estimatedCostPicoUsd: 0n,
+          estimatedCostMinor: 0n,
+          currency: "USD",
+          isBillable: false,
+          metadata: { subtaskCount: subtasks.length, totalChildCostPicoUsd: totalChildCost.toString() },
+        });
+      }
+
       res.status(201).json({
         run: {
           ...completed,
@@ -292,6 +358,29 @@ export const createAgentRunsRouter = (params: {
       where: { id: parentRun.id },
       include: { budget: true, tasks: true, childRuns: true },
     });
+
+    if (usageQuotaService && access.organizationId && reservationId) {
+      await usageQuotaService.commitQuota(reservationId, {
+        organizationId: access.organizationId,
+        workspaceId: access.workspaceId,
+        userId: req.principal!.userId,
+        actorType: "AGENT",
+        actorId: parentRun.id,
+        rootExecutionId: parentRun.id,
+        parentExecutionId: null,
+        operationId: parentRun.id,
+        idempotencyKey: `agentrun:root:${parentRun.id}`,
+        resourceType: "AGENT_EXECUTION",
+        operation: "agent.execution",
+        quantity: 1n,
+        unit: "EXECUTION",
+        estimatedCostPicoUsd: refreshed?.budget?.usedCostPicoUsd ?? 0n,
+        estimatedCostMinor: 0n,
+        currency: "USD",
+        isBillable: true,
+        metadata: { status: refreshed?.status ?? "COMPLETED" },
+      });
+    }
 
     res.status(201).json({
       run: refreshed

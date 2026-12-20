@@ -11,6 +11,7 @@ import { ProviderVaultService } from "./vault/providerVaultService.js";
 import { HybridRetrievalService } from "./knowledge/hybridRetrievalService.js";
 import { tickDueSchedules } from "./routes/schedules.js";
 import { BillingService } from "./billing/billingService.js";
+import { UsageQuotaService } from "./usage/usageQuotaService.js";
 
 const main = async (): Promise<void> => {
   const config = loadConfig();
@@ -74,6 +75,7 @@ const main = async (): Promise<void> => {
   await recoverStaleRuns();
 
   const billingService = new BillingService(db.prisma, config, logger);
+  const usageQuotaService = new UsageQuotaService(db.prisma, billingService, logger);
 
   const phase6Timer = setInterval(() => {
     void tickDueSchedules(db.prisma, schedulerRedis, logger).catch((err) => {
@@ -84,6 +86,9 @@ const main = async (): Promise<void> => {
     });
     void billingService.runBackgroundBillingTick().catch((err) => {
       logger.error({ err }, "phase7_billing_tick_error");
+    });
+    void usageQuotaService.expireStaleReservations().catch((err) => {
+      logger.error({ err }, "phase7_usage_reservation_expiry_error");
     });
   }, 30_000);
 

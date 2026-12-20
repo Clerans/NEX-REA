@@ -1,4 +1,5 @@
 import { DEFAULT_PLAN_CATALOG } from "@nexvision/billing";
+import { DEFAULT_PRICING_RECORDS } from "@nexvision/usage";
 import type { PrismaClient } from "../generated/prisma/client.js";
 
 export const PERMISSIONS = [
@@ -314,5 +315,29 @@ export const ensureBaselineSeedData = async (prisma: PrismaClient): Promise<void
         },
       });
     }
+  }
+
+  for (const pr of DEFAULT_PRICING_RECORDS) {
+    await prisma.usagePricingVersion.upsert({
+      where: {
+        provider_model_pricingVersion: {
+          provider: pr.provider,
+          model: pr.model,
+          pricingVersion: pr.pricingVersion,
+        },
+      },
+      update: {},
+      create: {
+        provider: pr.provider,
+        model: pr.model,
+        pricingVersion: pr.pricingVersion,
+        inputPer1MTokensMicros: pr.inputPer1MTokensMicros,
+        outputPer1MTokensMicros: pr.outputPer1MTokensMicros,
+        cachedPer1MTokensMicros: pr.cachedPer1MTokensMicros,
+        currency: pr.currency,
+        effectiveFrom: pr.effectiveFrom,
+        sourceRef: pr.sourceRef,
+      },
+    });
   }
 };
