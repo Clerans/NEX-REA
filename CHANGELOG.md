@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Phase 7 / Stage 11 — Final Release Candidate, End-to-End Verification & Production Acceptance (`v0.7.0-rc.1`):**
+  - `apps/api/src/integration/phase7-stage11-acceptance.integration.test.ts`: End-to-end customer journey & two-organization multi-tenant isolation matrix (`403` across workspaces, conversations, documents, usage, billing, invitations, and platform admin).
+  - Executed Stage 11 isolated PostgreSQL backup/restore drill (`VERIFIED` in `7,552.37 ms`), final dependency/secret audit, and full monorepo verification (`52` test files / `128` tests passed; `1` opt-in file / `5` skipped).
+  - Published all 16 Stage 11 acceptance reports and `PHASE7_STAGE11_RELEASE_CANDIDATE.md` (`STAGING_APPROVED`).
+
 - **Phase 7 / Stage 10 — Production Security, Infrastructure Hardening, CI/CD & Deployment Readiness:**
   - `apps/api`: Enforced `https://` `APP_ORIGIN` in `NODE_ENV=production` (`ALLOW_INSECURE_ORIGIN` override) and `app.set("trust proxy", 1)`.
   - `docker-compose.prod.yml`: Enforced Redis `--requirepass ${REDIS_PASSWORD}` and added `no-new-privileges:true` + `cap_drop: [ALL]` on `api`, `worker`, and `web`.
