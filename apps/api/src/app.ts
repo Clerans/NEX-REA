@@ -130,6 +130,27 @@ export const createAppWithRuntime = (deps: AppDependencies): CreatedAppHandle =>
     }),
   );
   app.use(cookieParser());
+  app.use((req, res, next) => {
+    // Bound standard JSON API requests without prematurely cutting off SSE streams
+    const isStreamRoute =
+      req.path.endsWith("/events") ||
+      (req.path.includes("/conversations/") && req.path.endsWith("/messages")) ||
+      req.headers.accept?.includes("text/event-stream");
+    if (!isStreamRoute) {
+      res.setTimeout(config.apiRequestTimeoutMs, () => {
+        if (!res.headersSent) {
+          res.status(504).json({
+            error: {
+              code: "REQUEST_TIMEOUT",
+              message: "Request processing exceeded configured timeout.",
+              correlationId: req.correlationId,
+            },
+          });
+        }
+      });
+    }
+    next();
+  });
   const bullConnection = createBullMqRedisConnection(config.redisUrl, logger);
   const documentQueue = createDocumentQueue(bullConnection);
   const telemetry = createPlatformTelemetry({ prisma, redis, documentQueue });

@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { requireWorkspacePermission } from "../middleware/authorize.js";
 import type { ProviderVaultService } from "../vault/providerVaultService.js";
+import { SafeTtlCache } from "../resilience/safeCache.js";
 
 const createCredentialSchema = z.object({
   providerSlug: z.string().trim().min(1).max(64),
@@ -22,12 +23,18 @@ export const createProvidersRouter = (params: {
   readonly vaultService: ProviderVaultService;
 }): Router => {
   const { prisma, authenticate, vaultService } = params;
+  const registryCache = new SafeTtlCache<Awaited<ReturnType<ProviderVaultService["listRegistry"]>>>({
+    maxEntries: 4,
+    defaultTtlMs: 60_000,
+  });
   const router = Router();
 
   router.use(authenticate);
 
   router.get("/providers/registry", async (_req, res) => {
-    const providers = await vaultService.listRegistry();
+    const providers = await registryCache.getOrSet("public:providers:registry", () =>
+      vaultService.listRegistry(),
+    );
     res.status(200).json({ providers });
   });
 

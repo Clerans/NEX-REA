@@ -314,26 +314,44 @@ export const startDocumentWorker = (params: {
   readonly redisUrl: string;
   readonly storage: ObjectStoragePort;
   readonly logger: AppLogger;
+  readonly concurrency?: number;
+  readonly jobTimeoutMs?: number;
   readonly onIndexChunks?: ChunkIndexHook;
 }): DocumentWorkerHandle => {
   const connection = createBullMqRedisConnection(params.redisUrl, params.logger);
   const heartbeatClient = createBullMqRedisConnection(params.redisUrl, params.logger);
+  const jobTimeoutMs = params.jobTimeoutMs ?? 120_000;
 
   const worker = new Worker<DocumentJobPayload>(
     DOCUMENT_QUEUE_NAME,
     async (job) => {
-      await processDocumentIngestionJob({
-        prisma: params.prisma,
-        storage: params.storage,
-        logger: params.logger,
-        job,
-        ...(params.onIndexChunks ? { onIndexChunks: params.onIndexChunks } : {}),
-      });
+      let timer: NodeJS.Timeout | undefined;
+      try {
+        await Promise.race([
+          processDocumentIngestionJob({
+            prisma: params.prisma,
+            storage: params.storage,
+            logger: params.logger,
+            job,
+            ...(params.onIndexChunks ? { onIndexChunks: params.onIndexChunks } : {}),
+          }),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => {
+              reject(new UnrecoverableError(`Document processing timed out after ${jobTimeoutMs}ms.`));
+            }, jobTimeoutMs);
+            timer.unref();
+          }),
+        ]);
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
     },
     {
       connection,
-      concurrency: 2,
+      concurrency: params.concurrency ?? 4,
       maxStalledCount: 2,
+      lockDuration: 60_000,
+      stalledInterval: 30_000,
     },
   );
 

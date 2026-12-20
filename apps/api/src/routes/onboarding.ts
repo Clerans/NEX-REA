@@ -5,6 +5,7 @@ import type { PrismaClient } from "../generated/prisma/client.js";
 import type { BillingService } from "../billing/billingService.js";
 import { requireWorkspacePermission } from "../middleware/authorize.js";
 import type { OnboardingService, OnboardingStepId } from "../onboarding/onboardingService.js";
+import { SafeTtlCache } from "../resilience/safeCache.js";
 
 const stepIdSchema = z.enum([
   "account_security",
@@ -24,6 +25,10 @@ export const createOnboardingRouter = (params: {
   readonly billingService: BillingService;
 }): Router => {
   const { prisma, authenticate, onboardingService, billingService } = params;
+  const planCatalogCache = new SafeTtlCache<Awaited<ReturnType<BillingService["listPlans"]>>>({
+    maxEntries: 8,
+    defaultTtlMs: 60_000,
+  });
   const router = Router();
   router.use(authenticate);
 
@@ -114,7 +119,7 @@ export const createOnboardingRouter = (params: {
   });
 
   router.get("/plans", async (_req, res) => {
-    const plans = await billingService.listPlans();
+    const plans = await planCatalogCache.getOrSet("public:plans", () => billingService.listPlans());
     res.status(200).json({ plans });
   });
 

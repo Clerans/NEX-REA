@@ -21,7 +21,13 @@ const main = async (): Promise<void> => {
     environment: config.nodeEnv,
   });
 
-  const db = createPrismaDatabase(config.databaseUrl);
+  const db = createPrismaDatabase(config.databaseUrl, {
+    max: Math.max(4, Math.floor(config.dbPoolMax / 2)),
+    idleTimeoutMillis: config.dbPoolIdleMs,
+    connectionTimeoutMillis: config.dbConnectTimeoutMs,
+    statementTimeoutMs: config.dbStatementTimeoutMs,
+    logger,
+  });
   await ensureBaselineSeedData(db.prisma);
 
   const kms = new LocalMasterKeyKmsProvider({
@@ -47,6 +53,8 @@ const main = async (): Promise<void> => {
     redisUrl: config.redisUrl,
     storage,
     logger,
+    concurrency: config.documentWorkerConcurrency,
+    jobTimeoutMs: config.documentJobTimeoutMs,
     onIndexChunks: async (p) => {
       await retrievalService.indexDocumentEmbeddings(p);
     },

@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Phase 7 / Stage 9 — Performance Engineering, Scalability, Reliability & Disaster Recovery:**
+  - Additive Prisma migration `20261220151439_add_phase7_stage9_performance_indexes` adding `audit_logs(created_at)`, `conversations(workspace_id, is_archived, updated_at)`, `usage_events(organization_id, occurred_at)`, and `login_security_events(created_at)`.
+  - `apps/api`: Hardened `pg.Pool` (`DB_POOL_MAX`, `DB_STATEMENT_TIMEOUT_MS`, `pool.on("error")`), bounded Redis retry/connect timeouts, configurable BullMQ `DOCUMENT_WORKER_CONCURRENCY` + `DOCUMENT_JOB_TIMEOUT_MS`, `SafeTtlCache` (`routes/onboarding.ts`, `routes/providers.ts`), `ProviderConcurrencyLimiter`, non-SSE `API_REQUEST_TIMEOUT_MS`, and atomic transactional org-creation idempotency in `OnboardingService`.
+  - Backup & DR: `docs/backup-restore/backup-postgres.ps1`, `docs/backup-restore/restore-verify-isolated.ps1`, `docs/disaster-recovery/README.md`, Stage 9 rollback SQL in `docs/MIGRATIONS.md`, `phase7-stage9-resilience.integration.test.ts`, and all 14 Stage 9 performance/database/redis-worker/AI-scalability/caching/load-test/capacity/backup-restore/RPO-RTO/DR-runbook/security/test/implementation reports.
+
 - **Phase 7 / Stage 8 — Enterprise Onboarding, Customer Activation & Product Adoption:**
   - Additive Prisma migration `20261220143425_add_phase7_stage8_onboarding_activation` adding `OnboardingStatus` enum, `UserOnboardingProgress`, `OnboardingStepEvent`, and `OnboardingNotification`.
   - `apps/api`: `OnboardingService` (`apps/api/src/onboarding/onboardingService.ts`) with server-validated step completion, mandatory step guards, idempotent org/workspace creation, non-destructive provider connection verification, real `Generation` first-interaction verification, and `getPlatformActivationAnalytics`, mounted at `/api/v1/onboarding/*` (`apps/api/src/routes/onboarding.ts`) and `/api/v1/admin/onboarding/analytics` (`apps/api/src/routes/admin.ts`).

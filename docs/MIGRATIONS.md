@@ -335,3 +335,14 @@ Stage 8 is strictly additive across 3 new tables and 1 enum without mutating Pha
    DROP TYPE IF EXISTS "OnboardingStatus";
    ```
 3. Mark the rolled-back migration via `npx prisma migrate resolve --rolled-back 20261220143425_add_phase7_stage8_onboarding_activation`.
+
+### 3.14 Rolling Back Phase 7 Stage 9 (`20261220151439_add_phase7_stage9_performance_indexes`)
+Stage 9 is strictly additive across 4 indexes without mutating table schemas or data. Reverse order rollback:
+1. Execute cleanup:
+   ```sql
+   DROP INDEX IF EXISTS "audit_logs_created_at_idx";
+   DROP INDEX IF EXISTS "conversations_workspace_id_is_archived_updated_at_idx";
+   DROP INDEX IF EXISTS "usage_events_organization_id_occurred_at_idx";
+   DROP INDEX IF EXISTS "login_security_events_created_at_idx";
+   ```
+2. Mark the rolled-back migration via `npx prisma migrate resolve --rolled-back 20261220151439_add_phase7_stage9_performance_indexes`.

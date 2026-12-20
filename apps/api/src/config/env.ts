@@ -51,6 +51,14 @@ const envSchema = z.object({
   BILLING_TAX_BASIS_POINTS: z.coerce.number().int().min(0).max(5000).default(0),
   BILLING_TAX_LABEL: z.string().trim().min(1).max(40).default("Tax"),
   BILLING_GRACE_PERIOD_DAYS: z.coerce.number().int().min(1).max(30).default(7),
+  DB_POOL_MAX: z.coerce.number().int().min(2).max(200).default(20),
+  DB_POOL_IDLE_MS: z.coerce.number().int().min(1000).max(300_000).default(30_000),
+  DB_CONNECT_TIMEOUT_MS: z.coerce.number().int().min(500).max(60_000).default(5000),
+  DB_STATEMENT_TIMEOUT_MS: z.coerce.number().int().min(1000).max(300_000).default(30_000),
+  API_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1000).max(300_000).default(30_000),
+  DOCUMENT_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(32).default(4),
+  DOCUMENT_JOB_TIMEOUT_MS: z.coerce.number().int().min(5000).max(600_000).default(120_000),
+  PROVIDER_MAX_CONCURRENCY: z.coerce.number().int().min(1).max(200).default(20),
 });
 
 export interface AppConfig {
@@ -84,6 +92,14 @@ export interface AppConfig {
   readonly billingTaxBasisPoints: number;
   readonly billingTaxLabel: string;
   readonly billingGracePeriodDays: number;
+  readonly dbPoolMax: number;
+  readonly dbPoolIdleMs: number;
+  readonly dbConnectTimeoutMs: number;
+  readonly dbStatementTimeoutMs: number;
+  readonly apiRequestTimeoutMs: number;
+  readonly documentWorkerConcurrency: number;
+  readonly documentJobTimeoutMs: number;
+  readonly providerMaxConcurrency: number;
 }
 
 const parsePreviousKeys = (raw: string | undefined): Map<number, Buffer> => {
@@ -169,5 +185,13 @@ export const loadConfig = (env: NodeJS.ProcessEnv = process.env): AppConfig => {
     billingTaxBasisPoints: parsed.BILLING_TAX_BASIS_POINTS,
     billingTaxLabel: parsed.BILLING_TAX_LABEL,
     billingGracePeriodDays: parsed.BILLING_GRACE_PERIOD_DAYS,
+    dbPoolMax: parsed.DB_POOL_MAX,
+    dbPoolIdleMs: parsed.DB_POOL_IDLE_MS,
+    dbConnectTimeoutMs: parsed.DB_CONNECT_TIMEOUT_MS,
+    dbStatementTimeoutMs: parsed.DB_STATEMENT_TIMEOUT_MS,
+    apiRequestTimeoutMs: parsed.API_REQUEST_TIMEOUT_MS,
+    documentWorkerConcurrency: parsed.DOCUMENT_WORKER_CONCURRENCY,
+    documentJobTimeoutMs: parsed.DOCUMENT_JOB_TIMEOUT_MS,
+    providerMaxConcurrency: parsed.PROVIDER_MAX_CONCURRENCY,
   };
 };

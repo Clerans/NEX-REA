@@ -14,7 +14,13 @@ const main = async (): Promise<void> => {
     environment: config.nodeEnv,
   });
 
-  const db = createPrismaDatabase(config.databaseUrl);
+  const db = createPrismaDatabase(config.databaseUrl, {
+    max: config.dbPoolMax,
+    idleTimeoutMillis: config.dbPoolIdleMs,
+    connectionTimeoutMillis: config.dbConnectTimeoutMs,
+    statementTimeoutMs: config.dbStatementTimeoutMs,
+    logger,
+  });
   const redis = createRedisClient(config.redisUrl, logger);
 
   await ensureBaselineSeedData(db.prisma);

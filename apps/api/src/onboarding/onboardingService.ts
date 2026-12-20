@@ -462,12 +462,21 @@ export class OnboardingService {
       .slice(0, 60);
 
     if (params.idempotencyKey) {
-      const existingBySlug = await this.prisma.organization.findFirst({
-        where: { createdById: params.userId, slug: { startsWith: slugBase || "org" } },
-        orderBy: { createdAt: "desc" },
+      const existingEvent = await this.prisma.onboardingStepEvent.findUnique({
+        where: {
+          userId_eventKey: {
+            userId: params.userId,
+            eventKey: `org.idemp.${params.idempotencyKey}`,
+          },
+        },
       });
-      if (existingBySlug) {
-        return { organization: existingBySlug, deduplicated: true };
+      if (existingEvent?.organizationId) {
+        const existingOrg = await this.prisma.organization.findUnique({
+          where: { id: existingEvent.organizationId },
+        });
+        if (existingOrg) {
+          return { organization: existingOrg, deduplicated: true };
+        }
       }
     }
 
@@ -477,58 +486,89 @@ export class OnboardingService {
     if (!ownerRole) throw appError("INTERNAL_ERROR", "System OWNER role not seeded.", 500);
 
     const slug = `${slugBase || "org"}-${randomUUID().slice(0, 8)}`;
-    const org = await this.prisma.$transaction(async (tx) => {
-      const created = await tx.organization.create({
-        data: {
-          name: params.name,
-          slug,
-          createdById: params.userId,
-        },
-      });
-      await tx.organizationMembership.create({
-        data: {
-          organizationId: created.id,
-          userId: params.userId,
-          roleId: ownerRole.id,
-          status: "ACTIVE",
-        },
-      });
-      await tx.organizationSecurityPolicy.create({
-        data: {
-          organizationId: created.id,
-          mfaPolicy: "MFA_OPTIONAL",
-          updatedById: params.userId,
-        },
-      });
-      await tx.auditLog.create({
-        data: {
-          organizationId: created.id,
-          actorUserId: params.userId,
-          action: "onboarding.organization_created",
-          resourceType: "organization",
-          resourceId: created.id,
-          correlationId: params.correlationId,
-          ipAddress: params.ipAddress,
-          metadataJson: {
-            ...(params.industry ? { industry: params.industry } : {}),
-            ...(params.companySize ? { companySize: params.companySize } : {}),
-            ...(params.country ? { country: params.country } : {}),
-            ...(params.intendedUsage ? { intendedUsage: params.intendedUsage } : {}),
+    try {
+      const org = await this.prisma.$transaction(async (tx) => {
+        const created = await tx.organization.create({
+          data: {
+            name: params.name,
+            slug,
+            createdById: params.userId,
           },
-        },
+        });
+        await tx.organizationMembership.create({
+          data: {
+            organizationId: created.id,
+            userId: params.userId,
+            roleId: ownerRole.id,
+            status: "ACTIVE",
+          },
+        });
+        await tx.organizationSecurityPolicy.create({
+          data: {
+            organizationId: created.id,
+            mfaPolicy: "MFA_OPTIONAL",
+            updatedById: params.userId,
+          },
+        });
+        await tx.auditLog.create({
+          data: {
+            organizationId: created.id,
+            actorUserId: params.userId,
+            action: "onboarding.organization_created",
+            resourceType: "organization",
+            resourceId: created.id,
+            correlationId: params.correlationId,
+            ipAddress: params.ipAddress,
+            metadataJson: {
+              ...(params.industry ? { industry: params.industry } : {}),
+              ...(params.companySize ? { companySize: params.companySize } : {}),
+              ...(params.country ? { country: params.country } : {}),
+              ...(params.intendedUsage ? { intendedUsage: params.intendedUsage } : {}),
+            },
+          },
+        });
+        await tx.onboardingStepEvent.create({
+          data: {
+            userId: params.userId,
+            organizationId: created.id,
+            eventKey: params.idempotencyKey
+              ? `org.idemp.${params.idempotencyKey}`
+              : `org.created.${created.id}`,
+            eventType: "onboarding.organization.created",
+            stepId: "organization_setup",
+          },
+        });
+        return created;
       });
-      return created;
-    });
 
-    await this.recordEventIdempotent({
-      userId: params.userId,
-      organizationId: org.id,
-      eventKey: `org.created.${org.id}`,
-      eventType: "onboarding.organization.created",
-      stepId: "organization_setup",
-    });
-
-    return { organization: org, deduplicated: false };
+      return { organization: org, deduplicated: false };
+    } catch (err) {
+      if (
+        params.idempotencyKey &&
+        typeof err === "object" &&
+        err !== null &&
+        "code" in err &&
+        (err as { code?: string }).code === "P2002"
+      ) {
+        const existingEvent = await this.prisma.onboardingStepEvent.findUnique({
+          where: {
+            userId_eventKey: {
+              userId: params.userId,
+              eventKey: `org.idemp.${params.idempotencyKey}`,
+            },
+          },
+        });
+        if (existingEvent?.organizationId) {
+          const existingOrg = await this.prisma.organization.findUnique({
+            where: { id: existingEvent.organizationId },
+          });
+          if (existingOrg) {
+            return { organization: existingOrg, deduplicated: true };
+          }
+        }
+      }
+      throw err;
+    }
   }
 
   public async createOnboardingWorkspace(params: {

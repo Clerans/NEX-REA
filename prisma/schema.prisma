@@ -707,6 +707,7 @@ model AuditLog {
   @@index([actorUserId, createdAt])
   @@index([action, createdAt])
   @@index([correlationId])
+  @@index([createdAt])
   @@map("audit_logs")
 }
 
@@ -732,6 +733,7 @@ model Conversation {
 
   @@index([workspaceId, updatedAt])
   @@index([workspaceId, isArchived])
+  @@index([workspaceId, isArchived, updatedAt])
   @@index([projectId, updatedAt])
   @@index([createdById])
   @@map("conversations")
@@ -2415,6 +2417,7 @@ model UsageEvent {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@index([organizationId, resourceType, billingPeriodStart, billingPeriodEnd])
+  @@index([organizationId, occurredAt])
   @@index([workspaceId, occurredAt])
   @@index([rootExecutionId])
   @@index([userId, occurredAt])
@@ -2803,6 +2806,7 @@ model LoginSecurityEvent {
   @@index([userId, createdAt])
   @@index([organizationId, createdAt])
   @@index([eventType, createdAt])
+  @@index([createdAt])
   @@map("login_security_events")
 }
 
