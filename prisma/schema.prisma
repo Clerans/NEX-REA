@@ -436,6 +436,8 @@ model User {
   acceptedInvitations     OrganizationInvitation[] @relation("InvitationAcceptor")
   ownershipTransfersFrom  OwnershipTransferRequest[] @relation("OwnershipTransferFrom")
   ownershipTransfersTo    OwnershipTransferRequest[] @relation("OwnershipTransferTo")
+  userRoutingPreference   UserRoutingPreference?
+  routingDecisions        RoutingDecision[]
 
   @@map("users")
 }
@@ -498,6 +500,8 @@ model Organization {
   usageAggregatesDaily   UsageAggregateDaily[]
   usageAggregatesMonthly UsageAggregateMonthly[]
   usageReconciliations   UsageReconciliationRun[]
+  routingPolicy          OrganizationRoutingPolicy?
+  routingDecisions       RoutingDecision[]
 
   @@index([createdById])
   @@index([status])
@@ -2494,4 +2498,160 @@ model UsageReconciliationRun {
 
   @@index([organizationId, createdAt])
   @@map("usage_reconciliation_runs")
+}
+
+enum ModelAvailabilityStatus {
+  AVAILABLE
+  DEGRADED
+  UNAVAILABLE
+  DISABLED
+  UNKNOWN
+}
+
+enum RoutingStrategyMode {
+  COST_OPTIMIZED
+  BALANCED
+  QUALITY_FIRST
+  LOW_LATENCY
+  USER_SELECTED
+}
+
+enum ProviderHealthStatus {
+  HEALTHY
+  DEGRADED
+  UNAVAILABLE
+  UNKNOWN
+}
+
+model ModelCapabilityProfile {
+  id                     String                  @id @default(uuid()) @db.Uuid
+  provider               String                  @db.VarChar(64)
+  modelId                String                  @map("model_id") @db.VarChar(160)
+  displayName            String                  @map("display_name") @db.VarChar(200)
+  availabilityStatus     ModelAvailabilityStatus @default(AVAILABLE) @map("availability_status")
+  privacyClass           String                  @default("direct_cloud") @map("privacy_class") @db.VarChar(32)
+  inputContextLimit      Int?                    @map("input_context_limit")
+  maxOutputTokens        Int?                    @map("max_output_tokens")
+  inputModalitiesJson    Json                    @map("input_modalities_json")
+  outputModalitiesJson   Json                    @map("output_modalities_json")
+  toolCalling            Boolean?                @map("tool_calling")
+  structuredOutput       Boolean?                @map("structured_output")
+  streaming              Boolean?
+  jsonMode               Boolean?                @map("json_mode")
+  vision                 Boolean?
+  imageInput             Boolean?                @map("image_input")
+  audioInput             Boolean?                @map("audio_input")
+  audioOutput            Boolean?                @map("audio_output")
+  videoInput             Boolean?                @map("video_input")
+  reasoning              Boolean?
+  codingSuitability      Int?                    @map("coding_suitability")
+  longContextSuitability Boolean?                @map("long_context_suitability")
+  embedding              Boolean?
+  qualityTier            Int                     @default(3) @map("quality_tier")
+  metadataVersion        String                  @map("metadata_version") @db.VarChar(64)
+  lastVerifiedAt         DateTime                @default(now()) @map("last_verified_at")
+  createdAt              DateTime                @default(now()) @map("created_at")
+  updatedAt              DateTime                @updatedAt @map("updated_at")
+
+  @@unique([provider, modelId])
+  @@index([provider, availabilityStatus])
+  @@map("model_capability_profiles")
+}
+
+model OrganizationRoutingPolicy {
+  id                      String              @id @default(uuid()) @db.Uuid
+  organizationId          String              @unique @map("organization_id") @db.Uuid
+  policyVersion           String              @default("2026-12-v1") @map("policy_version") @db.VarChar(64)
+  defaultMode             RoutingStrategyMode @default(BALANCED) @map("default_mode")
+  allowedProvidersJson    Json?               @map("allowed_providers_json")
+  blockedProvidersJson    Json?               @map("blocked_providers_json")
+  allowedModelsJson       Json?               @map("allowed_models_json")
+  blockedModelsJson       Json?               @map("blocked_models_json")
+  preferredProvider       String?             @map("preferred_provider") @db.VarChar(64)
+  preferredModel          String?             @map("preferred_model") @db.VarChar(160)
+  allowUserOverride       Boolean             @default(true) @map("allow_user_override")
+  allowFallback           Boolean             @default(true) @map("allow_fallback")
+  allowCloudFallback      Boolean             @default(false) @map("allow_cloud_fallback")
+  allowAggregatorFallback Boolean             @default(false) @map("allow_aggregator_fallback")
+  requireKnownCost        Boolean             @default(false) @map("require_known_cost")
+  maxEstimatedCostMinor   BigInt?             @map("max_estimated_cost_minor")
+  maxContextTokens        Int?                @map("max_context_tokens")
+  dataResidency           String?             @map("data_residency") @db.VarChar(64)
+  updatedById             String?             @map("updated_by_id") @db.Uuid
+  createdAt               DateTime            @default(now()) @map("created_at")
+  updatedAt               DateTime            @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("organization_routing_policies")
+}
+
+model UserRoutingPreference {
+  id                String              @id @default(uuid()) @db.Uuid
+  userId            String              @unique @map("user_id") @db.Uuid
+  preferredProvider String?             @map("preferred_provider") @db.VarChar(64)
+  preferredModel    String?             @map("preferred_model") @db.VarChar(160)
+  defaultMode       RoutingStrategyMode @default(BALANCED) @map("default_mode")
+  pinModel          Boolean             @default(false) @map("pin_model")
+  responseStyle     String?             @map("response_style") @db.VarChar(64)
+  createdAt         DateTime            @default(now()) @map("created_at")
+  updatedAt         DateTime            @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_routing_preferences")
+}
+
+model RoutingDecision {
+  id                     String               @id @default(uuid()) @db.Uuid
+  organizationId         String?              @map("organization_id") @db.Uuid
+  workspaceId            String?              @map("workspace_id") @db.Uuid
+  userId                 String?              @map("user_id") @db.Uuid
+  requestId              String               @map("request_id") @db.VarChar(128)
+  taskCategory           String               @map("task_category") @db.VarChar(64)
+  routingMode            RoutingStrategyMode  @map("routing_mode")
+  selectedProvider       String               @map("selected_provider") @db.VarChar(64)
+  selectedModel          String               @map("selected_model") @db.VarChar(160)
+  estimatedInputTokens   Int                  @map("estimated_input_tokens")
+  estimatedOutputTokens  Int                  @map("estimated_output_tokens")
+  estimatedCostPicoUsd   BigInt               @default(0) @map("estimated_cost_pico_usd")
+  estimatedCostMinor     BigInt               @default(0) @map("estimated_cost_minor")
+  pricingVersion         String?              @map("pricing_version") @db.VarChar(64)
+  policyVersion          String               @map("policy_version") @db.VarChar(64)
+  providerHealthState    ProviderHealthStatus @default(UNKNOWN) @map("provider_health_state")
+  fallbackCount          Int                  @default(0) @map("fallback_count")
+  fallbackTriggered      Boolean              @default(false) @map("fallback_triggered")
+  latencyMs              Int?                 @map("latency_ms")
+  ttftMs                 Int?                 @map("ttft_ms")
+  rejectedCandidatesJson Json                 @map("rejected_candidates_json")
+  selectionReason        String               @map("selection_reason") @db.VarChar(500)
+  usageEventId           String?              @map("usage_event_id") @db.Uuid
+  createdAt              DateTime             @default(now()) @map("created_at")
+
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt])
+  @@index([workspaceId, createdAt])
+  @@index([userId, createdAt])
+  @@index([selectedProvider, selectedModel])
+  @@map("routing_decisions")
+}
+
+model ProviderHealthSnapshot {
+  id               String               @id @default(uuid()) @db.Uuid
+  provider         String               @db.VarChar(64)
+  modelId          String               @map("model_id") @db.VarChar(160)
+  healthState      ProviderHealthStatus @default(UNKNOWN) @map("health_state")
+  sampleCount      Int                  @default(0) @map("sample_count")
+  errorRate        Float                @default(0) @map("error_rate")
+  timeoutRate      Float                @default(0) @map("timeout_rate")
+  rateLimitCount   Int                  @default(0) @map("rate_limit_count")
+  authFailureCount Int                  @default(0) @map("auth_failure_count")
+  avgLatencyMs     Int?                 @map("avg_latency_ms")
+  avgTtftMs        Int?                 @map("avg_ttft_ms")
+  updatedAt        DateTime             @updatedAt @map("updated_at")
+
+  @@unique([provider, modelId])
+  @@map("provider_health_snapshots")
 }

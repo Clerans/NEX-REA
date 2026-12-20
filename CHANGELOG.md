@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Phase 7 / Stage 4 — Model Intelligence, Intelligent Routing & Cost Optimization:**
+  - `packages/routing` (`@nexvision/routing`): Normalized model capability profiles (`capabilities.ts`, fail-closed unknowns), deterministic task classification (`classifier.ts`), conservative context estimator & mandatory-context-preserving reducer (`contextEstimator.ts`), evidence-based `ProviderHealthTracker` (`health.ts`), and policy-precedence + cost-aware selection engine (`intelligenceEngine.ts`) backed by `@nexvision/usage` `BigInt` pricing.
+  - Additive Prisma migration `20261220092336_add_phase7_stage4_model_intelligence_routing` adding `ModelCapabilityProfile`, `OrganizationRoutingPolicy`, `UserRoutingPreference`, `RoutingDecision`, and `ProviderHealthSnapshot` (`PHASE7_STAGE4_ARCHITECTURE.md`).
+  - `apps/api`: `RoutingIntelligenceService` + endpoints under `/api/v1/models*`, `/api/v1/providers/health`, `/api/v1/organizations/:orgId/routing/{policy,analytics}`, `/api/v1/users/me/routing/preferences`, and `/api/v1/workspaces/:workspaceId/routing/evaluate`.
+  - `apps/web`: Upgraded `ModelHubPage` with provider health overview and personal routing intelligence mode selector.
+  - Tests, benchmarks & docs: `intelligence.test.ts`, `phase7-stage4-routing.integration.test.ts`, Stage 4 rollback SQL in `docs/MIGRATIONS.md`, and all Stage 4 audit/registry/policy/cost/health/benchmark/security/test/implementation reports.
+
 - **Phase 7 / Stage 3 — Unified Usage Metering & Quota Engine:**
   - `packages/usage` (`@nexvision/usage`): Canonical immutable `UsageEvent` contracts, versioned `BigInt` pico-USD/minor-unit model pricing registry (`pricing.ts`), quota policy evaluation (`quotaPolicy.ts`), multi-agent attribution helpers (`attribution.ts`), and ledger-vs-aggregate reconciliation (`reconciliation.ts`).
   - Additive Prisma migration `20261220080441_add_phase7_stage3_usage_metering_quotas` adding `UsagePricingVersion`, `UsageEvent`, `UsageReservation`, `UsageAdjustment`, `UsageAggregateDaily`, `UsageAggregateMonthly`, and `UsageReconciliationRun` (`PHASE7_STAGE3_DATABASE_DESIGN.md`).

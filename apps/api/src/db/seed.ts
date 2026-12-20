@@ -1,4 +1,5 @@
 import { DEFAULT_PLAN_CATALOG } from "@nexvision/billing";
+import { DEFAULT_NORMALIZED_CAPABILITIES } from "@nexvision/routing";
 import { DEFAULT_PRICING_RECORDS } from "@nexvision/usage";
 import type { PrismaClient } from "../generated/prisma/client.js";
 
@@ -338,6 +339,40 @@ export const ensureBaselineSeedData = async (prisma: PrismaClient): Promise<void
         effectiveFrom: pr.effectiveFrom,
         sourceRef: pr.sourceRef,
       },
+    });
+  }
+
+  for (const cap of DEFAULT_NORMALIZED_CAPABILITIES) {
+    await prisma.modelCapabilityProfile.upsert({
+      where: { provider_modelId: { provider: cap.provider, modelId: cap.modelId } },
+      create: {
+        provider: cap.provider,
+        modelId: cap.modelId,
+        displayName: cap.displayName,
+        availabilityStatus: cap.availabilityStatus,
+        privacyClass: cap.privacyClass,
+        inputContextLimit: cap.inputContextLimit,
+        maxOutputTokens: cap.maxOutputTokens,
+        inputModalitiesJson: [...cap.inputModalities],
+        outputModalitiesJson: [...cap.outputModalities],
+        toolCalling: cap.toolCalling,
+        structuredOutput: cap.structuredOutput,
+        streaming: cap.streaming,
+        jsonMode: cap.jsonMode,
+        vision: cap.vision,
+        imageInput: cap.imageInput,
+        audioInput: cap.audioInput,
+        audioOutput: cap.audioOutput,
+        videoInput: cap.videoInput,
+        reasoning: cap.reasoning,
+        codingSuitability: cap.codingSuitability,
+        longContextSuitability: cap.longContextSuitability,
+        embedding: cap.embedding,
+        qualityTier: cap.qualityTier,
+        metadataVersion: cap.metadataVersion,
+        lastVerifiedAt: new Date(cap.lastVerifiedAt),
+      },
+      update: {},
     });
   }
 };

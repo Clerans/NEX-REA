@@ -56,6 +56,48 @@ export function ModelHubPage() {
       ),
   });
 
+  const healthQuery = useQuery({
+    queryKey: ["providers-health"],
+    queryFn: () =>
+      apiFetch<{
+        providers: Array<{
+          provider: string;
+          circuitState: string;
+          recentFailures: number;
+          healthState: string;
+        }>;
+      }>("/api/v1/providers/health"),
+  });
+
+  const userRoutingPrefQuery = useQuery({
+    queryKey: ["user-routing-preferences"],
+    queryFn: () =>
+      apiFetch<{
+        preference: {
+          defaultMode: "COST_OPTIMIZED" | "BALANCED" | "QUALITY_FIRST" | "LOW_LATENCY" | "USER_SELECTED";
+          pinModel: boolean;
+        } | null;
+      }>("/api/v1/users/me/routing/preferences"),
+  });
+
+  const updateUserRoutingMode = useMutation({
+    mutationFn: (defaultMode: "COST_OPTIMIZED" | "BALANCED" | "QUALITY_FIRST" | "LOW_LATENCY" | "USER_SELECTED") =>
+      apiFetch("/api/v1/users/me/routing/preferences", {
+        method: "PATCH",
+        body: JSON.stringify({ defaultMode }),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["user-routing-preferences"] });
+      toast({ title: "Routing intelligence mode updated", variant: "success" });
+    },
+    onError: (err) => {
+      toast({
+        title: err instanceof ApiError ? err.message : "Failed to update routing mode",
+        variant: "error",
+      });
+    },
+  });
+
   useEffect(() => {
     const pref = modelsQuery.data?.preference;
     if (!pref) return;
@@ -390,6 +432,65 @@ export function ModelHubPage() {
                 ))}
               </tbody>
             </table>
+          </div>
+        </Card>
+
+        <Card>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-semibold text-foreground">
+                Provider Health &amp; Intelligence Mode
+              </h2>
+              <p className="text-xs text-muted">
+                Evidence-based provider circuit state and personal routing optimization mode.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {(["COST_OPTIMIZED", "BALANCED", "QUALITY_FIRST", "LOW_LATENCY"] as const).map((m) => {
+                const active = (userRoutingPrefQuery.data?.preference?.defaultMode ?? "BALANCED") === m;
+                return (
+                  <button
+                    key={m}
+                    type="button"
+                    disabled={updateUserRoutingMode.isPending}
+                    onClick={() => updateUserRoutingMode.mutate(m)}
+                    className={`rounded-md border px-2.5 py-1 text-[11px] font-medium transition ${
+                      active
+                        ? "border-accent bg-accent/15 text-foreground"
+                        : "border-border bg-background text-muted hover:text-foreground"
+                    }`}
+                  >
+                    {m.replace("_", " ")}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+            {(healthQuery.data?.providers ?? []).map((p) => (
+              <div
+                key={p.provider}
+                className="rounded-lg border border-border/70 bg-background/60 p-3 text-xs"
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span className="font-mono font-semibold uppercase">{p.provider}</span>
+                  <Badge
+                    variant={
+                      p.healthState === "UNAVAILABLE"
+                        ? "destructive"
+                        : p.healthState === "DEGRADED"
+                          ? "warning"
+                          : "default"
+                    }
+                  >
+                    {p.healthState}
+                  </Badge>
+                </div>
+                <p className="mt-1.5 text-[11px] text-muted">
+                  Circuit: {p.circuitState} · Failures: {p.recentFailures}
+                </p>
+              </div>
+            ))}
           </div>
         </Card>
       </div>

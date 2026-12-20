@@ -255,3 +255,20 @@ Stage 3 is strictly additive across 7 new tables and 4 new enum types without mu
    DROP TYPE IF EXISTS "UsageResourceType";
    ```
 3. Mark the rolled-back migration via `npx prisma migrate resolve --rolled-back 20261220080441_add_phase7_stage3_usage_metering_quotas`.
+
+### 3.10 Rolling Back Phase 7 Stage 4 (`20261220092336_add_phase7_stage4_model_intelligence_routing`)
+Stage 4 is strictly additive across 5 new tables and 3 new enum types without mutating Phase 1–7 Stage 3 data. Reverse order rollback:
+1. Drain API and worker containers.
+2. Execute cleanup:
+   ```sql
+   DROP TABLE IF EXISTS "provider_health_snapshots";
+   DROP TABLE IF EXISTS "routing_decisions";
+   DROP TABLE IF EXISTS "user_routing_preferences";
+   DROP TABLE IF EXISTS "organization_routing_policies";
+   DROP TABLE IF EXISTS "model_capability_profiles";
+
+   DROP TYPE IF EXISTS "ProviderHealthStatus";
+   DROP TYPE IF EXISTS "RoutingStrategyMode";
+   DROP TYPE IF EXISTS "ModelAvailabilityStatus";
+   ```
+3. Mark the rolled-back migration via `npx prisma migrate resolve --rolled-back 20261220092336_add_phase7_stage4_model_intelligence_routing`.

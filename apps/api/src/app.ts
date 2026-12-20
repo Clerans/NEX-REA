@@ -61,6 +61,7 @@ import { AgentPlatformService } from "./agents/agentPlatformService.js";
 import { createNoopInvitationNotifier, TenancyService } from "./tenancy/tenancyService.js";
 import { BillingService } from "./billing/billingService.js";
 import { UsageQuotaService } from "./usage/usageQuotaService.js";
+import { RoutingIntelligenceService } from "./routing/routingIntelligenceService.js";
 
 export interface AppDependencies {
   readonly config: AppConfig;
@@ -161,6 +162,14 @@ export const createAppWithRuntime = (deps: AppDependencies): CreatedAppHandle =>
   const billingService = new BillingService(prisma, config, logger);
   const usageQuotaService = new UsageQuotaService(prisma, billingService, logger);
   const circuitBreaker = new RedisCircuitBreaker(redis);
+  const routingIntelligence = new RoutingIntelligenceService(
+    prisma,
+    modelRegistry,
+    circuitBreaker,
+    billingService,
+    usageQuotaService,
+    logger,
+  );
   const router = new ModelRouter(modelRegistry, adapters, circuitBreaker);
   const conversationRepo = new PrismaConversationRepository(prisma);
   const meteringRepo = new PrismaMeteringRepository(prisma, usageQuotaService);
@@ -286,6 +295,7 @@ export const createAppWithRuntime = (deps: AppDependencies): CreatedAppHandle =>
       authenticate,
       registry: modelRegistry,
       circuitBreaker,
+      routingIntelligence,
     }),
   );
   app.use(
