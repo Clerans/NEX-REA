@@ -66,6 +66,9 @@ const InvitationAcceptPage = lazy(() =>
 const BillingPage = lazy(() =>
   import("@/pages/BillingPage").then((m) => ({ default: m.BillingPage })),
 );
+const OnboardingPage = lazy(() =>
+  import("@/pages/OnboardingPage").then((m) => ({ default: m.OnboardingPage })),
+);
 const AdminConsoleLayout = lazy(() =>
   import("@/pages/admin/AdminConsoleLayout").then((m) => ({ default: m.AdminConsoleLayout })),
 );
@@ -314,6 +317,16 @@ export function App() {
                         element={
                           <Suspense fallback={<RouteLoadingFallback label="Loading billing..." />}>
                             <BillingPage />
+                          </Suspense>
+                        }
+                      />
+                      <Route
+                        path="onboarding"
+                        element={
+                          <Suspense
+                            fallback={<RouteLoadingFallback label="Loading onboarding..." />}
+                          >
+                            <OnboardingPage />
                           </Suspense>
                         }
                       />

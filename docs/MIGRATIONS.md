@@ -322,3 +322,16 @@ Stage 6 is strictly additive across 6 new tables and 1 enum without mutating Pha
    DROP TYPE IF EXISTS "SupportAccessStatus";
    ```
 3. Mark the rolled-back migration via `npx prisma migrate resolve --rolled-back 20261220132331_add_phase7_stage6_platform_admin_rbac`.
+
+### 3.13 Rolling Back Phase 7 Stage 8 (`20261220143425_add_phase7_stage8_onboarding_activation`)
+Stage 8 is strictly additive across 3 new tables and 1 enum without mutating Phase 1–7 Stage 7 data. Reverse order rollback:
+1. Drain API and worker containers.
+2. Execute cleanup:
+   ```sql
+   DROP TABLE IF EXISTS "onboarding_notifications";
+   DROP TABLE IF EXISTS "onboarding_step_events";
+   DROP TABLE IF EXISTS "user_onboarding_progress";
+
+   DROP TYPE IF EXISTS "OnboardingStatus";
+   ```
+3. Mark the rolled-back migration via `npx prisma migrate resolve --rolled-back 20261220143425_add_phase7_stage8_onboarding_activation`.

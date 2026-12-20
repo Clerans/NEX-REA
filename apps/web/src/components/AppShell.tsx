@@ -250,6 +250,10 @@ export function AppShell() {
           <CreditCard className="h-3.5 w-3.5" />
           Billing
         </NavLink>
+        <NavLink to="/onboarding" className={navLinkClass} onClick={() => setMobileMenuOpen(false)}>
+          <Sparkles className="h-3.5 w-3.5" />
+          Setup Guide
+        </NavLink>
         <NavLink to="/settings" className={navLinkClass} onClick={() => setMobileMenuOpen(false)}>
           <Settings className="h-3.5 w-3.5" />
           Settings

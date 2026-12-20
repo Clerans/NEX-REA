@@ -451,6 +451,9 @@ model User {
   platformAdminMembership PlatformAdminMembership?
   supportAccessRequests   SupportAccessRequest[] @relation("SupportAccessOperator")
   supportAccessApprovals  SupportAccessRequest[] @relation("SupportAccessApprover")
+  onboardingProgress      UserOnboardingProgress?
+  onboardingEvents        OnboardingStepEvent[]
+  onboardingNotifications OnboardingNotification[]
 
   @@map("users")
 }
@@ -2966,4 +2969,76 @@ model SupportAccessRequest {
   @@index([targetOrganizationId, status])
   @@index([operatorUserId, status])
   @@map("support_access_requests")
+}
+
+enum OnboardingStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  EMAIL_VERIFICATION_REQUIRED
+  SECURITY_SETUP_REQUIRED
+  ORGANIZATION_SETUP_REQUIRED
+  WORKSPACE_SETUP_REQUIRED
+  PROVIDER_SETUP_REQUIRED
+  FIRST_INTERACTION_REQUIRED
+  COMPLETED
+  SKIPPED
+  BLOCKED
+}
+
+model UserOnboardingProgress {
+  id                 String           @id @default(uuid()) @db.Uuid
+  userId             String           @unique @map("user_id") @db.Uuid
+  journeyType        String           @default("INDIVIDUAL") @map("journey_type") @db.VarChar(32)
+  currentStep        String           @default("account_security") @map("current_step") @db.VarChar(64)
+  status             OnboardingStatus @default(NOT_STARTED)
+  completedStepsJson Json             @default("[]") @map("completed_steps_json")
+  skippedStepsJson   Json             @default("[]") @map("skipped_steps_json")
+  tourCompleted      Boolean          @default(false) @map("tour_completed")
+  firstInteractionAt DateTime?        @map("first_interaction_at")
+  startedAt          DateTime?        @map("started_at")
+  completedAt        DateTime?        @map("completed_at")
+  lastActivityAt     DateTime         @default(now()) @map("last_activity_at")
+  metadataJson       Json             @default("{}") @map("metadata_json")
+  createdAt          DateTime         @default(now()) @map("created_at")
+  updatedAt          DateTime         @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status, updatedAt])
+  @@map("user_onboarding_progress")
+}
+
+model OnboardingStepEvent {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  organizationId String?  @map("organization_id") @db.Uuid
+  eventKey       String   @map("event_key") @db.VarChar(160)
+  eventType      String   @map("event_type") @db.VarChar(80)
+  stepId         String?  @map("step_id") @db.VarChar(64)
+  metadataJson   Json?    @map("metadata_json")
+  occurredAt     DateTime @default(now()) @map("occurred_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, eventKey])
+  @@index([eventType, occurredAt])
+  @@index([organizationId, occurredAt])
+  @@map("onboarding_step_events")
+}
+
+model OnboardingNotification {
+  id              String    @id @default(uuid()) @db.Uuid
+  userId          String    @map("user_id") @db.Uuid
+  notificationKey String    @map("notification_key") @db.VarChar(160)
+  eventType       String    @map("event_type") @db.VarChar(80)
+  status          String    @default("DEFERRED_NO_PROVIDER") @db.VarChar(48)
+  metadataJson    Json?     @map("metadata_json")
+  sentAt          DateTime? @map("sent_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, notificationKey])
+  @@index([userId, createdAt])
+  @@map("onboarding_notifications")
 }

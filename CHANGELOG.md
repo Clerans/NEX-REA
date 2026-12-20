@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Phase 7 / Stage 8 — Enterprise Onboarding, Customer Activation & Product Adoption:**
+  - Additive Prisma migration `20261220143425_add_phase7_stage8_onboarding_activation` adding `OnboardingStatus` enum, `UserOnboardingProgress`, `OnboardingStepEvent`, and `OnboardingNotification`.
+  - `apps/api`: `OnboardingService` (`apps/api/src/onboarding/onboardingService.ts`) with server-validated step completion, mandatory step guards, idempotent org/workspace creation, non-destructive provider connection verification, real `Generation` first-interaction verification, and `getPlatformActivationAnalytics`, mounted at `/api/v1/onboarding/*` (`apps/api/src/routes/onboarding.ts`) and `/api/v1/admin/onboarding/analytics` (`apps/api/src/routes/admin.ts`).
+  - `apps/web`: Lazy-loaded `OnboardingPage` (`/onboarding`) with journey selector (`INDIVIDUAL`, `TEAM`, `ENTERPRISE`), interactive checklist, security/org/workspace/plan/provider/first-interaction/invitation/tour panels, and `AppShell` navigation entry.
+  - Tests & Docs: `phase7-stage8-onboarding.integration.test.ts`, Stage 8 rollback SQL in `docs/MIGRATIONS.md`, and all Stage 8 audit/architecture/account-lifecycle/organization-onboarding/provider-setup/activation-analytics/security/test/implementation reports.
+
 - **Phase 7 / Stage 7 — Observability, Monitoring, Distributed Tracing & Operational Intelligence:**
   - `packages/observability` (`@nexvision/observability`): Expanded `DEFAULT_REDACT_PATHS` for Stage 5/6 identity secrets, bounded-cardinality `MetricsRegistry` with Prometheus text exposition (`metrics.ts`), `AsyncLocalStorage` W3C `traceparent` `TraceManager` (`tracing.ts`), `ErrorTracker` fingerprinting (`errorTracker.ts`), `evaluatePlatformSlos` (`slo.ts`), and `AlertEngine` with deduplication/cooldown/recovery (`alerts.ts`).
   - `apps/api`: `createPlatformTelemetry` & `createHttpTelemetryMiddleware` (`observability/telemetry.ts`), `traceId` correlation in `requestLogger.ts` & `errorHandler.ts`, `/api/v1/health/{dependencies,workers}`, `traceparent` propagation in `DocumentJobPayload`, and RBAC-protected `/api/v1/admin/observability/{overview,metrics,traces,errors,alerts}`.

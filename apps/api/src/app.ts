@@ -59,6 +59,8 @@ import { createSchedulesRouter } from "./routes/schedules.js";
 import { createInvitationsRouter } from "./routes/invitations.js";
 import { createBillingRouter, createBillingWebhookRouter } from "./routes/billing.js";
 import { createAdminRouter } from "./routes/admin.js";
+import { createOnboardingRouter } from "./routes/onboarding.js";
+import { OnboardingService } from "./onboarding/onboardingService.js";
 import {
   createHttpTelemetryMiddleware,
   createPlatformTelemetry,
@@ -179,6 +181,15 @@ export const createAppWithRuntime = (deps: AppDependencies): CreatedAppHandle =>
     circuitBreaker,
     billingService,
     usageQuotaService,
+    logger,
+  );
+  const onboardingService = new OnboardingService(
+    prisma,
+    securityService,
+    billingService,
+    vaultService,
+    usageQuotaService,
+    adapters,
     logger,
   );
   const router = new ModelRouter(modelRegistry, adapters, circuitBreaker);
@@ -332,6 +343,15 @@ export const createAppWithRuntime = (deps: AppDependencies): CreatedAppHandle =>
   app.use("/api/v1", createWorkflowsRouter({ prisma, authenticate, agentPlatform, retrievalService, usageQuotaService }));
   app.use("/api/v1", createSchedulesRouter({ prisma, redis, authenticate, config, logger }));
   app.use(
+    "/api/v1/onboarding",
+    createOnboardingRouter({
+      prisma,
+      authenticate,
+      onboardingService,
+      billingService,
+    }),
+  );
+  app.use(
     "/api/v1/admin",
     createAdminRouter({
       prisma,
@@ -343,6 +363,7 @@ export const createAppWithRuntime = (deps: AppDependencies): CreatedAppHandle =>
       routingIntelligence,
       documentQueue,
       telemetry,
+      onboardingService,
     }),
   );
 

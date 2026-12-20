@@ -16,6 +16,7 @@ import type { TenancyService } from "../tenancy/tenancyService.js";
 import type { BillingService } from "../billing/billingService.js";
 import type { UsageQuotaService } from "../usage/usageQuotaService.js";
 import type { RoutingIntelligenceService } from "../routing/routingIntelligenceService.js";
+import type { OnboardingService } from "../onboarding/onboardingService.js";
 
 const serializeBigInts = <T>(val: T): T =>
   JSON.parse(
@@ -42,6 +43,7 @@ export const createAdminRouter = (params: {
   readonly routingIntelligence: RoutingIntelligenceService;
   readonly documentQueue: Queue<DocumentJobPayload>;
   readonly telemetry?: PlatformTelemetry;
+  readonly onboardingService?: OnboardingService;
 }): Router => {
   const {
     prisma,
@@ -53,6 +55,7 @@ export const createAdminRouter = (params: {
     routingIntelligence,
     documentQueue,
     telemetry,
+    onboardingService,
   } = params;
 
   const governance = new PlatformGovernanceService(prisma);
@@ -1005,6 +1008,17 @@ export const createAdminRouter = (params: {
       async (_req, res) => {
         await telemetry.alerts.evaluateAll();
         res.status(200).json(telemetry.alerts.getAlerts());
+      },
+    );
+  }
+
+  if (onboardingService) {
+    router.get(
+      "/onboarding/analytics",
+      requirePlatformPermission(prisma, "platform.dashboard.read"),
+      async (_req, res) => {
+        const analytics = await onboardingService.getPlatformActivationAnalytics();
+        res.status(200).json(analytics);
       },
     );
   }
