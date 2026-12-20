@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Phase 7 / Stage 6 — Platform Administration Console, Platform RBAC & Operational Governance:**
+  - `apps/api`: `platformRbac.ts` (isolated `PLATFORM_SUPER_ADMIN`, `PLATFORM_ADMIN`, `PLATFORM_SUPPORT`, `PLATFORM_BILLING_ADMIN`, `PLATFORM_SECURITY_ADMIN` roles & 19 `platform.*` permissions, `requirePlatformPermission` enforcing verified email + MFA assurance + step-up checks, `PlatformGovernanceService` with self-elevation & last-super-admin guards) and `/api/v1/admin/*` routes (`admin.ts`) covering real server-side dashboard aggregations, org/user governance, billing adjustments, usage overview, provider health, agent/workflow metadata, BullMQ job inspection/retry, security events, append-only audit logs, typed platform config, and approval-gated `SupportAccessRequest` workflow.
+  - Additive Prisma migration `20261220132331_add_phase7_stage6_platform_admin_rbac` adding `PlatformRole`, `PlatformPermission`, `PlatformRolePermission`, `PlatformAdminMembership`, `PlatformConfiguration`, and `SupportAccessRequest` (`PHASE7_STAGE6_ADMIN_ARCHITECTURE.md`).
+  - `apps/web`: Lazy-loaded `/admin/*` console (`AdminConsoleLayout.tsx`, `AdminDashboardPage.tsx`, `AdminGovernancePages.tsx`) with permission-filtered sidebar navigation.
+  - Tests & Docs: `phase7-stage6-admin.integration.test.ts`, Stage 6 rollback SQL in `docs/MIGRATIONS.md`, and all Stage 6 audit/RBAC/architecture/security/API/test/implementation reports.
+
 - **Phase 7 / Stage 5 — Enterprise Security, MFA, Session Management & Identity Governance:**
   - `apps/api`: `securityPrimitives.ts` (RFC 6238 TOTP with replay protection, CSPRNG recovery codes, PKCE S256 & RS256/ES256 JWKS OIDC ID-token verification, UA parsing) and `SecurityService` (`EnvelopeVault`-encrypted TOTP secrets, single-use MFA login challenges, `AuthAssuranceLevel`, step-up verification, active session listing & selective revocation, email verification, non-enumerating password reset with global session revocation, `LoginSecurityEvent` logging, `OrganizationSecurityPolicy` enforcement across login & refresh).
   - Additive Prisma migration `20261220122031_add_phase7_stage5_enterprise_security` adding 10 identity/security tables and `Session`/`User` assurance & device columns (`PHASE7_STAGE5_SECURITY_ARCHITECTURE.md`).

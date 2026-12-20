@@ -539,13 +539,16 @@ export class TenancyService {
     readonly organizationId: string;
     readonly reason?: string;
     readonly audit: AuditContext;
+    readonly platformAuthorized?: boolean;
   }) {
-    const access = await resolveOrganizationAccess(
-      this.prisma,
-      params.audit.actorUserId,
-      params.organizationId,
-    );
-    assertPermission(access.permissions, "org:suspend");
+    if (!params.platformAuthorized) {
+      const access = await resolveOrganizationAccess(
+        this.prisma,
+        params.audit.actorUserId,
+        params.organizationId,
+      );
+      assertPermission(access.permissions, "org:suspend");
+    }
 
     return this.prisma.$transaction(async (tx) => {
       const updated = await tx.organization.update({
@@ -575,14 +578,17 @@ export class TenancyService {
   async reactivateOrganization(params: {
     readonly organizationId: string;
     readonly audit: AuditContext;
+    readonly platformAuthorized?: boolean;
   }) {
-    const access = await resolveOrganizationAccess(
-      this.prisma,
-      params.audit.actorUserId,
-      params.organizationId,
-      { allowSuspended: true },
-    );
-    assertPermission(access.permissions, "org:suspend");
+    if (!params.platformAuthorized) {
+      const access = await resolveOrganizationAccess(
+        this.prisma,
+        params.audit.actorUserId,
+        params.organizationId,
+        { allowSuspended: true },
+      );
+      assertPermission(access.permissions, "org:suspend");
+    }
 
     return this.prisma.$transaction(async (tx) => {
       const updated = await tx.organization.update({

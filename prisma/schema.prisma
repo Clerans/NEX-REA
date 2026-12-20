@@ -448,6 +448,9 @@ model User {
   loginSecurityEvents     LoginSecurityEvent[]
   stepUpAuthorizations    StepUpAuthorization[]
   federatedIdentities     FederatedIdentity[]
+  platformAdminMembership PlatformAdminMembership?
+  supportAccessRequests   SupportAccessRequest[] @relation("SupportAccessOperator")
+  supportAccessApprovals  SupportAccessRequest[] @relation("SupportAccessApprover")
 
   @@map("users")
 }
@@ -520,6 +523,7 @@ model Organization {
   routingDecisions       RoutingDecision[]
   securityPolicy         OrganizationSecurityPolicy?
   federatedProviders     FederatedIdentityProvider[]
+  supportAccessRequests  SupportAccessRequest[]
 
   @@index([createdById])
   @@index([status])
@@ -2865,4 +2869,101 @@ model FederatedIdentity {
   @@unique([providerId, subject])
   @@index([userId])
   @@map("federated_identities")
+}
+
+enum SupportAccessStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  REVOKED
+  EXPIRED
+}
+
+model PlatformRole {
+  id          String   @id @default(uuid()) @db.Uuid
+  key         String   @unique @db.VarChar(64)
+  name        String   @db.VarChar(120)
+  description String   @db.VarChar(300)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  permissions PlatformRolePermission[]
+  memberships PlatformAdminMembership[]
+
+  @@map("platform_roles")
+}
+
+model PlatformPermission {
+  id          String @id @default(uuid()) @db.Uuid
+  key         String @unique @db.VarChar(120)
+  description String @db.VarChar(300)
+
+  roles PlatformRolePermission[]
+
+  @@map("platform_permissions")
+}
+
+model PlatformRolePermission {
+  roleId       String @map("role_id") @db.Uuid
+  permissionId String @map("permission_id") @db.Uuid
+
+  role       PlatformRole       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission PlatformPermission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("platform_role_permissions")
+}
+
+model PlatformAdminMembership {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @unique @map("user_id") @db.Uuid
+  roleId       String    @map("role_id") @db.Uuid
+  isActive     Boolean   @default(true) @map("is_active")
+  assignedById String?   @map("assigned_by_id") @db.Uuid
+  revokedAt    DateTime? @map("revoked_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  user User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role PlatformRole @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  @@index([roleId, isActive])
+  @@map("platform_admin_memberships")
+}
+
+model PlatformConfiguration {
+  id                         String   @id @default(uuid()) @db.Uuid
+  key                        String   @unique @default("default") @db.VarChar(64)
+  platformName               String   @default("NEXVISION AI") @map("platform_name") @db.VarChar(120)
+  supportEmail               String   @default("support@nexvision.ai") @map("support_email") @db.VarChar(320)
+  registrationEnabled        Boolean  @default(true) @map("registration_enabled")
+  maintenanceMode            Boolean  @default(false) @map("maintenance_mode")
+  defaultMaxWorkspacesPerOrg Int      @default(25) @map("default_max_workspaces_per_org")
+  featureFlagsJson           Json     @default("{}") @map("feature_flags_json")
+  updatedById                String?  @map("updated_by_id") @db.Uuid
+  createdAt                  DateTime @default(now()) @map("created_at")
+  updatedAt                  DateTime @updatedAt @map("updated_at")
+
+  @@map("platform_configurations")
+}
+
+model SupportAccessRequest {
+  id                   String              @id @default(uuid()) @db.Uuid
+  operatorUserId       String              @map("operator_user_id") @db.Uuid
+  targetOrganizationId String              @map("target_organization_id") @db.Uuid
+  approvedByUserId     String?             @map("approved_by_user_id") @db.Uuid
+  scope                String              @default("READ_ONLY_METADATA") @db.VarChar(64)
+  reason               String              @db.VarChar(500)
+  status               SupportAccessStatus @default(PENDING)
+  expiresAt            DateTime?           @map("expires_at")
+  revokedAt            DateTime?           @map("revoked_at")
+  createdAt            DateTime            @default(now()) @map("created_at")
+  updatedAt            DateTime            @updatedAt @map("updated_at")
+
+  operator           User         @relation("SupportAccessOperator", fields: [operatorUserId], references: [id], onDelete: Cascade)
+  approvedBy         User?        @relation("SupportAccessApprover", fields: [approvedByUserId], references: [id], onDelete: SetNull)
+  targetOrganization Organization @relation(fields: [targetOrganizationId], references: [id], onDelete: Cascade)
+
+  @@index([targetOrganizationId, status])
+  @@index([operatorUserId, status])
+  @@map("support_access_requests")
 }

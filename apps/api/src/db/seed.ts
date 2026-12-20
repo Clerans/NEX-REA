@@ -1,6 +1,7 @@
 import { DEFAULT_PLAN_CATALOG } from "@nexvision/billing";
 import { DEFAULT_NORMALIZED_CAPABILITIES } from "@nexvision/routing";
 import { DEFAULT_PRICING_RECORDS } from "@nexvision/usage";
+import { ensurePlatformRbacSeedData } from "../admin/platformRbac.js";
 import type { PrismaClient } from "../generated/prisma/client.js";
 
 export const PERMISSIONS = [
@@ -375,4 +376,6 @@ export const ensureBaselineSeedData = async (prisma: PrismaClient): Promise<void
       update: {},
     });
   }
+
+  await ensurePlatformRbacSeedData(prisma);
 };

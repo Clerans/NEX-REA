@@ -58,6 +58,7 @@ import { createWorkflowsRouter } from "./routes/workflows.js";
 import { createSchedulesRouter } from "./routes/schedules.js";
 import { createInvitationsRouter } from "./routes/invitations.js";
 import { createBillingRouter, createBillingWebhookRouter } from "./routes/billing.js";
+import { createAdminRouter } from "./routes/admin.js";
 import { AgentPlatformService } from "./agents/agentPlatformService.js";
 import { createNoopInvitationNotifier, TenancyService } from "./tenancy/tenancyService.js";
 import { BillingService } from "./billing/billingService.js";
@@ -323,6 +324,19 @@ export const createAppWithRuntime = (deps: AppDependencies): CreatedAppHandle =>
   app.use("/api/v1", createCodingRouter({ prisma, authenticate, config, usageQuotaService }));
   app.use("/api/v1", createWorkflowsRouter({ prisma, authenticate, agentPlatform, retrievalService, usageQuotaService }));
   app.use("/api/v1", createSchedulesRouter({ prisma, redis, authenticate, config, logger }));
+  app.use(
+    "/api/v1/admin",
+    createAdminRouter({
+      prisma,
+      redis,
+      authenticate,
+      tenancyService,
+      billingService,
+      usageQuotaService,
+      routingIntelligence,
+      documentQueue,
+    }),
+  );
 
   app.use((_req, _res, next) => {
     next(appError("NOT_FOUND", "Endpoint not found.", 404));

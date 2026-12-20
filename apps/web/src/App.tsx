@@ -66,6 +66,54 @@ const InvitationAcceptPage = lazy(() =>
 const BillingPage = lazy(() =>
   import("@/pages/BillingPage").then((m) => ({ default: m.BillingPage })),
 );
+const AdminConsoleLayout = lazy(() =>
+  import("@/pages/admin/AdminConsoleLayout").then((m) => ({ default: m.AdminConsoleLayout })),
+);
+const AdminDashboardPage = lazy(() =>
+  import("@/pages/admin/AdminDashboardPage").then((m) => ({ default: m.AdminDashboardPage })),
+);
+const AdminOrganizationsPage = lazy(() =>
+  import("@/pages/admin/AdminGovernancePages").then((m) => ({ default: m.AdminOrganizationsPage })),
+);
+const AdminOrganizationDetailPage = lazy(() =>
+  import("@/pages/admin/AdminGovernancePages").then((m) => ({ default: m.AdminOrganizationDetailPage })),
+);
+const AdminUsersPage = lazy(() =>
+  import("@/pages/admin/AdminGovernancePages").then((m) => ({ default: m.AdminUsersPage })),
+);
+const AdminUserDetailPage = lazy(() =>
+  import("@/pages/admin/AdminGovernancePages").then((m) => ({ default: m.AdminUserDetailPage })),
+);
+const AdminBillingPage = lazy(() =>
+  import("@/pages/admin/AdminGovernancePages").then((m) => ({ default: m.AdminBillingPage })),
+);
+const AdminUsagePage = lazy(() =>
+  import("@/pages/admin/AdminGovernancePages").then((m) => ({ default: m.AdminUsagePage })),
+);
+const AdminProvidersPage = lazy(() =>
+  import("@/pages/admin/AdminGovernancePages").then((m) => ({ default: m.AdminProvidersPage })),
+);
+const AdminAgentsPage = lazy(() =>
+  import("@/pages/admin/AdminGovernancePages").then((m) => ({ default: m.AdminAgentsPage })),
+);
+const AdminJobsPage = lazy(() =>
+  import("@/pages/admin/AdminGovernancePages").then((m) => ({ default: m.AdminJobsPage })),
+);
+const AdminSecurityPage = lazy(() =>
+  import("@/pages/admin/AdminGovernancePages").then((m) => ({ default: m.AdminSecurityPage })),
+);
+const AdminAuditLogsPage = lazy(() =>
+  import("@/pages/admin/AdminGovernancePages").then((m) => ({ default: m.AdminAuditLogsPage })),
+);
+const AdminConfigurationPage = lazy(() =>
+  import("@/pages/admin/AdminGovernancePages").then((m) => ({ default: m.AdminConfigurationPage })),
+);
+const AdminPlatformRolesPage = lazy(() =>
+  import("@/pages/admin/AdminGovernancePages").then((m) => ({ default: m.AdminPlatformRolesPage })),
+);
+const AdminSupportAccessPage = lazy(() =>
+  import("@/pages/admin/AdminGovernancePages").then((m) => ({ default: m.AdminSupportAccessPage })),
+);
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -266,6 +314,31 @@ export function App() {
                           </Suspense>
                         }
                       />
+                    </Route>
+
+                    <Route
+                      path="/admin"
+                      element={
+                        <ProtectedRoute>
+                          <AdminConsoleLayout />
+                        </ProtectedRoute>
+                      }
+                    >
+                      <Route index element={<AdminDashboardPage />} />
+                      <Route path="organizations" element={<AdminOrganizationsPage />} />
+                      <Route path="organizations/:orgId" element={<AdminOrganizationDetailPage />} />
+                      <Route path="users" element={<AdminUsersPage />} />
+                      <Route path="users/:userId" element={<AdminUserDetailPage />} />
+                      <Route path="billing" element={<AdminBillingPage />} />
+                      <Route path="usage" element={<AdminUsagePage />} />
+                      <Route path="providers" element={<AdminProvidersPage />} />
+                      <Route path="agents" element={<AdminAgentsPage />} />
+                      <Route path="jobs" element={<AdminJobsPage />} />
+                      <Route path="security" element={<AdminSecurityPage />} />
+                      <Route path="audit" element={<AdminAuditLogsPage />} />
+                      <Route path="config" element={<AdminConfigurationPage />} />
+                      <Route path="roles" element={<AdminPlatformRolesPage />} />
+                      <Route path="support-access" element={<AdminSupportAccessPage />} />
                     </Route>
 
                     <Route path="*" element={<Navigate to="/" replace />} />

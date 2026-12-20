@@ -306,3 +306,19 @@ Stage 5 is strictly additive across 10 new tables, 3 new enums, and additive col
    DROP TYPE IF EXISTS "AuthAssuranceLevel";
    ```
 3. Mark the rolled-back migration via `npx prisma migrate resolve --rolled-back 20261220122031_add_phase7_stage5_enterprise_security`.
+
+### 3.12 Rolling Back Phase 7 Stage 6 (`20261220132331_add_phase7_stage6_platform_admin_rbac`)
+Stage 6 is strictly additive across 6 new tables and 1 enum without mutating Phase 1–7 Stage 5 data. Reverse order rollback:
+1. Drain API and worker containers.
+2. Execute cleanup:
+   ```sql
+   DROP TABLE IF EXISTS "support_access_requests";
+   DROP TABLE IF EXISTS "platform_configurations";
+   DROP TABLE IF EXISTS "platform_admin_memberships";
+   DROP TABLE IF EXISTS "platform_role_permissions";
+   DROP TABLE IF EXISTS "platform_permissions";
+   DROP TABLE IF EXISTS "platform_roles";
+
+   DROP TYPE IF EXISTS "SupportAccessStatus";
+   ```
+3. Mark the rolled-back migration via `npx prisma migrate resolve --rolled-back 20261220132331_add_phase7_stage6_platform_admin_rbac`.
