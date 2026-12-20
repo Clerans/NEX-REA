@@ -114,6 +114,9 @@ const AdminPlatformRolesPage = lazy(() =>
 const AdminSupportAccessPage = lazy(() =>
   import("@/pages/admin/AdminGovernancePages").then((m) => ({ default: m.AdminSupportAccessPage })),
 );
+const AdminObservabilityPage = lazy(() =>
+  import("@/pages/admin/AdminGovernancePages").then((m) => ({ default: m.AdminObservabilityPage })),
+);
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -325,6 +328,7 @@ export function App() {
                       }
                     >
                       <Route index element={<AdminDashboardPage />} />
+                      <Route path="observability" element={<AdminObservabilityPage />} />
                       <Route path="organizations" element={<AdminOrganizationsPage />} />
                       <Route path="organizations/:orgId" element={<AdminOrganizationDetailPage />} />
                       <Route path="users" element={<AdminUsersPage />} />

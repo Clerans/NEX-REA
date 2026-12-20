@@ -551,3 +551,87 @@ export function AdminSupportAccessPage() {
     </div>
   );
 }
+
+export function AdminObservabilityPage() {
+  const query = useQuery({
+    queryKey: ["admin-observability-overview"],
+    queryFn: () =>
+      apiFetch<{
+        slos: Array<{
+          name: string;
+          target: number;
+          current: number | null;
+          unit: string;
+          status: string;
+          sampleCount: number;
+          windowComplete: boolean;
+        }>;
+        alerts: {
+          active: Array<{ id: string; name: string; severity: string; observedValue: number; threshold: number }>;
+          resolvedHistory: Array<{ id: string; name: string; resolvedAt?: string }>;
+        };
+        errorGroups: Array<{ fingerprint: string; category: string; code: string; count: number; message: string }>;
+        recentSpans: Array<{ traceId: string; spanId: string; name: string; durationMs: number; status: string }>;
+      }>("/api/v1/admin/observability/overview"),
+  });
+
+  const d = query.data;
+  return (
+    <div className="mx-auto max-w-6xl space-y-6">
+      <h1 className="font-serif text-xl font-semibold">Observability, SLOs, Traces &amp; Alerts</h1>
+
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <Card className="space-y-2 text-xs">
+          <h2 className="text-sm font-semibold">Service Level Objectives (SLOs)</h2>
+          {(d?.slos ?? []).map((s) => (
+            <div key={s.name} className="flex items-center justify-between border-b border-border/50 py-1.5">
+              <div>
+                <p className="font-medium">{s.name}</p>
+                <p className="text-[11px] text-muted">
+                  Current: {s.current ?? "Insufficient samples"} ({s.sampleCount} samples)
+                </p>
+              </div>
+              <Badge variant={s.status === "BREACHING" ? "destructive" : s.status === "MEETING" ? "success" : "warning"}>
+                {s.status}
+              </Badge>
+            </div>
+          ))}
+        </Card>
+
+        <Card className="space-y-2 text-xs">
+          <h2 className="text-sm font-semibold">Active Alerts ({d?.alerts.active.length ?? 0})</h2>
+          {(d?.alerts.active ?? []).length === 0 ? (
+            <p className="text-muted">No active alerts firing.</p>
+          ) : (
+            d?.alerts.active.map((a) => (
+              <div key={a.id} className="flex items-center justify-between border-b border-border/50 py-1.5">
+                <span>{a.name} ({a.observedValue} / {a.threshold})</span>
+                <Badge variant="destructive">{a.severity}</Badge>
+              </div>
+            ))
+          )}
+        </Card>
+      </div>
+
+      <Card className="space-y-2 text-xs">
+        <h2 className="text-sm font-semibold">Fingerprinted Error Groups ({d?.errorGroups.length ?? 0})</h2>
+        {(d?.errorGroups ?? []).map((e) => (
+          <div key={e.fingerprint} className="flex items-center justify-between border-b border-border/50 py-1.5 font-mono">
+            <span>[{e.category}] {e.code}: {e.message}</span>
+            <Badge>{e.count}x</Badge>
+          </div>
+        ))}
+      </Card>
+
+      <Card className="space-y-2 text-xs">
+        <h2 className="text-sm font-semibold">Recent Distributed Trace Spans ({d?.recentSpans.length ?? 0})</h2>
+        {(d?.recentSpans ?? []).map((sp) => (
+          <div key={sp.spanId} className="flex items-center justify-between border-b border-border/50 py-1.5 font-mono">
+            <span>{sp.name} (trace {sp.traceId.slice(0, 12)}…)</span>
+            <span>{sp.durationMs}ms · {sp.status}</span>
+          </div>
+        ))}
+      </Card>
+    </div>
+  );
+}

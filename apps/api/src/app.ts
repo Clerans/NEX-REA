@@ -59,6 +59,10 @@ import { createSchedulesRouter } from "./routes/schedules.js";
 import { createInvitationsRouter } from "./routes/invitations.js";
 import { createBillingRouter, createBillingWebhookRouter } from "./routes/billing.js";
 import { createAdminRouter } from "./routes/admin.js";
+import {
+  createHttpTelemetryMiddleware,
+  createPlatformTelemetry,
+} from "./observability/telemetry.js";
 import { AgentPlatformService } from "./agents/agentPlatformService.js";
 import { createNoopInvitationNotifier, TenancyService } from "./tenancy/tenancyService.js";
 import { BillingService } from "./billing/billingService.js";
@@ -124,7 +128,11 @@ export const createAppWithRuntime = (deps: AppDependencies): CreatedAppHandle =>
     }),
   );
   app.use(cookieParser());
-  app.use(requestLoggerMiddleware(logger));
+  const bullConnection = createBullMqRedisConnection(config.redisUrl, logger);
+  const documentQueue = createDocumentQueue(bullConnection);
+  const telemetry = createPlatformTelemetry({ prisma, redis, documentQueue });
+  app.use(createHttpTelemetryMiddleware(telemetry));
+  app.use(requestLoggerMiddleware(logger, telemetry.tracer));
 
   const apiLimiter = createRateLimiter(redis, {
     bucket: "api",
@@ -210,8 +218,6 @@ export const createAppWithRuntime = (deps: AppDependencies): CreatedAppHandle =>
     void agentPlatform.persistence.expireStaleApprovals().catch(() => undefined);
   }, 30_000);
   approvalExpiryTimer.unref();
-  const bullConnection = createBullMqRedisConnection(config.redisUrl, logger);
-  const documentQueue = createDocumentQueue(bullConnection);
   const inlineWorkerHandle = config.enableInlineWorker
     ? startDocumentWorker({
         prisma,
@@ -236,6 +242,7 @@ export const createAppWithRuntime = (deps: AppDependencies): CreatedAppHandle =>
     "/api/v1/health",
     createHealthRouter(prisma, redis, {
       requireWorkerHealth: config.requireWorkerHealth,
+      documentQueue,
     }),
   );
   const tenancyService = new TenancyService(prisma, createNoopInvitationNotifier(logger));
@@ -335,6 +342,7 @@ export const createAppWithRuntime = (deps: AppDependencies): CreatedAppHandle =>
       usageQuotaService,
       routingIntelligence,
       documentQueue,
+      telemetry,
     }),
   );
 
@@ -342,13 +350,14 @@ export const createAppWithRuntime = (deps: AppDependencies): CreatedAppHandle =>
     next(appError("NOT_FOUND", "Endpoint not found.", 404));
   });
 
-  app.use(createErrorHandler(logger));
+  app.use(createErrorHandler(logger, telemetry));
 
   return {
     app,
     agentPlatform,
     closeRuntime: async () => {
       clearInterval(approvalExpiryTimer);
+      await telemetry.tracer.shutdown();
       await agentPlatform.close();
       if (inlineWorkerHandle) {
         await inlineWorkerHandle.close();

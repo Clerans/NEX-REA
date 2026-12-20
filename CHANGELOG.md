@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Phase 7 / Stage 7 — Observability, Monitoring, Distributed Tracing & Operational Intelligence:**
+  - `packages/observability` (`@nexvision/observability`): Expanded `DEFAULT_REDACT_PATHS` for Stage 5/6 identity secrets, bounded-cardinality `MetricsRegistry` with Prometheus text exposition (`metrics.ts`), `AsyncLocalStorage` W3C `traceparent` `TraceManager` (`tracing.ts`), `ErrorTracker` fingerprinting (`errorTracker.ts`), `evaluatePlatformSlos` (`slo.ts`), and `AlertEngine` with deduplication/cooldown/recovery (`alerts.ts`).
+  - `apps/api`: `createPlatformTelemetry` & `createHttpTelemetryMiddleware` (`observability/telemetry.ts`), `traceId` correlation in `requestLogger.ts` & `errorHandler.ts`, `/api/v1/health/{dependencies,workers}`, `traceparent` propagation in `DocumentJobPayload`, and RBAC-protected `/api/v1/admin/observability/{overview,metrics,traces,errors,alerts}`.
+  - `apps/web`: `AdminObservabilityPage` (`/admin/observability`) displaying live SLOs, active alerts, fingerprinted error groups, and recent spans.
+  - Tests & Docs: `packages/observability/src/stage7.test.ts`, `phase7-stage7-observability.integration.test.ts`, and all 10 Stage 7 audit/architecture/logging/metrics/tracing/alerting-SLO/security/deployment/test/implementation reports.
+
 - **Phase 7 / Stage 6 — Platform Administration Console, Platform RBAC & Operational Governance:**
   - `apps/api`: `platformRbac.ts` (isolated `PLATFORM_SUPER_ADMIN`, `PLATFORM_ADMIN`, `PLATFORM_SUPPORT`, `PLATFORM_BILLING_ADMIN`, `PLATFORM_SECURITY_ADMIN` roles & 19 `platform.*` permissions, `requirePlatformPermission` enforcing verified email + MFA assurance + step-up checks, `PlatformGovernanceService` with self-elevation & last-super-admin guards) and `/api/v1/admin/*` routes (`admin.ts`) covering real server-side dashboard aggregations, org/user governance, billing adjustments, usage overview, provider health, agent/workflow metadata, BullMQ job inspection/retry, security events, append-only audit logs, typed platform config, and approval-gated `SupportAccessRequest` workflow.
   - Additive Prisma migration `20261220132331_add_phase7_stage6_platform_admin_rbac` adding `PlatformRole`, `PlatformPermission`, `PlatformRolePermission`, `PlatformAdminMembership`, `PlatformConfiguration`, and `SupportAccessRequest` (`PHASE7_STAGE6_ADMIN_ARCHITECTURE.md`).

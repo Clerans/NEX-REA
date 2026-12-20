@@ -3,7 +3,9 @@ import type { Queue } from "bullmq";
 import type { Redis } from "ioredis";
 import { z } from "zod";
 import { appError } from "@nexvision/shared";
+import { evaluatePlatformSlos } from "@nexvision/observability";
 import type { Prisma, PrismaClient } from "../generated/prisma/client.js";
+import type { PlatformTelemetry } from "../observability/telemetry.js";
 import {
   PlatformGovernanceService,
   requirePlatformPermission,
@@ -39,6 +41,7 @@ export const createAdminRouter = (params: {
   readonly usageQuotaService: UsageQuotaService;
   readonly routingIntelligence: RoutingIntelligenceService;
   readonly documentQueue: Queue<DocumentJobPayload>;
+  readonly telemetry?: PlatformTelemetry;
 }): Router => {
   const {
     prisma,
@@ -49,6 +52,7 @@ export const createAdminRouter = (params: {
     usageQuotaService,
     routingIntelligence,
     documentQueue,
+    telemetry,
   } = params;
 
   const governance = new PlatformGovernanceService(prisma);
@@ -949,6 +953,61 @@ export const createAdminRouter = (params: {
       res.status(200).json({ active: true, scope: row.scope, expiresAt: row.expiresAt });
     },
   );
+
+  // 14. Stage 7 Observability, Metrics, Traces, SLOs & Alerts
+  if (telemetry) {
+    router.get(
+      "/observability/overview",
+      requirePlatformPermission(prisma, "platform.dashboard.read"),
+      async (_req, res) => {
+        await telemetry.alerts.evaluateAll();
+        res.status(200).json({
+          slos: evaluatePlatformSlos({ metrics: telemetry.metrics }),
+          alerts: telemetry.alerts.getAlerts(),
+          errorGroups: telemetry.errors.listGroups(25),
+          recentSpans: telemetry.tracer.getRecentSpans(25),
+          exporterStats: telemetry.tracer.getExporterStats(),
+          metricsSnapshot: telemetry.metrics.getSnapshot(),
+        });
+      },
+    );
+
+    router.get(
+      "/observability/metrics",
+      requirePlatformPermission(prisma, "platform.dashboard.read"),
+      (_req, res) => {
+        res.setHeader("Content-Type", "text/plain; version=0.0.4; charset=utf-8");
+        res.status(200).send(telemetry.metrics.formatPrometheusText());
+      },
+    );
+
+    router.get(
+      "/observability/traces",
+      requirePlatformPermission(prisma, "platform.dashboard.read"),
+      (req, res) => {
+        const { limit } = paginationSchema.parse(req.query);
+        res.status(200).json({ spans: telemetry.tracer.getRecentSpans(limit) });
+      },
+    );
+
+    router.get(
+      "/observability/errors",
+      requirePlatformPermission(prisma, "platform.dashboard.read"),
+      (req, res) => {
+        const { limit } = paginationSchema.parse(req.query);
+        res.status(200).json({ errorGroups: telemetry.errors.listGroups(limit) });
+      },
+    );
+
+    router.get(
+      "/observability/alerts",
+      requirePlatformPermission(prisma, "platform.dashboard.read"),
+      async (_req, res) => {
+        await telemetry.alerts.evaluateAll();
+        res.status(200).json(telemetry.alerts.getAlerts());
+      },
+    );
+  }
 
   return router;
 };

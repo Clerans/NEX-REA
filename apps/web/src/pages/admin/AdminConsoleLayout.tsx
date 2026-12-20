@@ -28,6 +28,7 @@ export interface AdminMeResponse {
 
 const NAV_ITEMS = [
   { to: "/admin", label: "Dashboard", perm: "platform.dashboard.read", icon: LayoutDashboard, end: true },
+  { to: "/admin/observability", label: "Observability & SLOs", perm: "platform.dashboard.read", icon: Activity },
   { to: "/admin/organizations", label: "Organizations", perm: "platform.organizations.read", icon: Building2 },
   { to: "/admin/users", label: "Users", perm: "platform.users.read", icon: Users },
   { to: "/admin/billing", label: "Billing", perm: "platform.billing.read", icon: CreditCard },

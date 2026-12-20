@@ -19,6 +19,7 @@ export interface DocumentJobPayload {
   readonly workspaceId: string;
   readonly attemptVersion: number;
   readonly correlationId?: string;
+  readonly traceparent?: string;
 }
 
 export type ChunkIndexHook = (params: {
@@ -64,6 +65,7 @@ export async function enqueueDocumentIngestionJob(params: {
   readonly workspaceId: string;
   readonly attemptVersion: number;
   readonly correlationId?: string;
+  readonly traceparent?: string;
 }): Promise<string> {
   const jobKey = `doc:${params.documentId}:v${params.attemptVersion}`;
   const bullJobId = `doc-${params.documentId}-v${params.attemptVersion}`;
@@ -95,6 +97,7 @@ export async function enqueueDocumentIngestionJob(params: {
       workspaceId: params.workspaceId,
       attemptVersion: params.attemptVersion,
       ...(params.correlationId ? { correlationId: params.correlationId } : {}),
+      ...(params.traceparent ? { traceparent: params.traceparent } : {}),
     },
     { jobId: bullJobId },
   );
