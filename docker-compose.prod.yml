@@ -17,11 +17,11 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes"]
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD must be set}"]
     volumes:
       - nexvision_prod_redis_data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=${REDIS_PASSWORD:?REDIS_PASSWORD must be set} redis-cli ping | grep -q PONG"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -45,11 +45,15 @@ services:
       target: worker
     init: true
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     environment:
       NODE_ENV: production
       LOG_LEVEL: ${LOG_LEVEL:-info}
       DATABASE_URL: postgresql://${POSTGRES_USER:-nexvision}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:-nexvision_ai}?schema=public
-      REDIS_URL: redis://redis:6379
+      REDIS_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set}@redis:6379
       NEXVISION_MASTER_KEY: ${NEXVISION_MASTER_KEY:?NEXVISION_MASTER_KEY must be set}
       NEXVISION_MASTER_KEY_VERSION: ${NEXVISION_MASTER_KEY_VERSION:-1}
       NEXVISION_PREVIOUS_MASTER_KEYS: ${NEXVISION_PREVIOUS_MASTER_KEYS:-}
@@ -90,13 +94,18 @@ services:
       target: api
     init: true
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     environment:
       NODE_ENV: production
       PORT: 4000
-      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:8080}
+      APP_ORIGIN: ${APP_ORIGIN:-https://localhost:8443}
+      ALLOW_INSECURE_ORIGIN: ${ALLOW_INSECURE_ORIGIN:-false}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       DATABASE_URL: postgresql://${POSTGRES_USER:-nexvision}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:-nexvision_ai}?schema=public
-      REDIS_URL: redis://redis:6379
+      REDIS_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set}@redis:6379
       NEXVISION_MASTER_KEY: ${NEXVISION_MASTER_KEY:?NEXVISION_MASTER_KEY must be set}
       NEXVISION_MASTER_KEY_VERSION: ${NEXVISION_MASTER_KEY_VERSION:-1}
       NEXVISION_PREVIOUS_MASTER_KEYS: ${NEXVISION_PREVIOUS_MASTER_KEYS:-}
@@ -149,6 +158,10 @@ services:
       args:
         VITE_ARTIFACT_SANDBOX_ORIGIN: ${VITE_ARTIFACT_SANDBOX_ORIGIN:-}
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     ports:
       - "${WEB_PORT:-8080}:8080"
     depends_on:

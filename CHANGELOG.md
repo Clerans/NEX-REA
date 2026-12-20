@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Phase 7 / Stage 10 — Production Security, Infrastructure Hardening, CI/CD & Deployment Readiness:**
+  - `apps/api`: Enforced `https://` `APP_ORIGIN` in `NODE_ENV=production` (`ALLOW_INSECURE_ORIGIN` override) and `app.set("trust proxy", 1)`.
+  - `docker-compose.prod.yml`: Enforced Redis `--requirepass ${REDIS_PASSWORD}` and added `no-new-privileges:true` + `cap_drop: [ALL]` on `api`, `worker`, and `web`.
+  - CI/CD & Deployment: Added `.github/workflows/ci.yml`, `.github/workflows/deploy.yml` (with Trivy container scanning), `docs/deployment/deploy-production.ps1`, root `lint` script, and CycloneDX SBOM (`docs/sbom.cdx.json`, `591` components).
+  - Tests & Docs: Added `phase7-stage10-readiness.integration.test.ts` and all 15 Stage 10 audit, dependency, secret, security, container, network/TLS, CI/CD, deployment, backup, incident-response, penetration-test, smoke-test, release-governance, and implementation reports.
+
 - **Phase 7 / Stage 9 — Performance Engineering, Scalability, Reliability & Disaster Recovery:**
   - Additive Prisma migration `20261220151439_add_phase7_stage9_performance_indexes` adding `audit_logs(created_at)`, `conversations(workspace_id, is_archived, updated_at)`, `usage_events(organization_id, occurred_at)`, and `login_security_events(created_at)`.
   - `apps/api`: Hardened `pg.Pool` (`DB_POOL_MAX`, `DB_STATEMENT_TIMEOUT_MS`, `pool.on("error")`), bounded Redis retry/connect timeouts, configurable BullMQ `DOCUMENT_WORKER_CONCURRENCY` + `DOCUMENT_JOB_TIMEOUT_MS`, `SafeTtlCache` (`routes/onboarding.ts`, `routes/providers.ts`), `ProviderConcurrencyLimiter`, non-SSE `API_REQUEST_TIMEOUT_MS`, and atomic transactional org-creation idempotency in `OnboardingService`.

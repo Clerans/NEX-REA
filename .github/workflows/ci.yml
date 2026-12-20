@@ -1,0 +1,90 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Typecheck, Lint, Build, Test & Security Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: nexvision_ci
+          POSTGRES_PASSWORD: nexvision_ci_password
+          POSTGRES_DB: nexvision_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U nexvision_ci -d nexvision_ci"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://nexvision_ci:nexvision_ci_password@127.0.0.1:5432/nexvision_ci?schema=public
+      REDIS_URL: redis://127.0.0.1:6379
+      NEXVISION_MASTER_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      NEXVISION_MASTER_KEY_VERSION: "1"
+      SESSION_SECRET: ci-only-ephemeral-session-secret-minimum-32-chars
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies (locked)
+        run: npm ci
+
+      - name: Generate Prisma Client & validate migrations
+        run: |
+          npx prisma generate
+          npx prisma migrate deploy
+          npx prisma migrate status
+
+      - name: Typecheck & Lint
+        run: |
+          npm run typecheck
+          npm run lint
+
+      - name: Production Build
+        run: npm run build
+
+      - name: Run Automated Test Suite
+        run: npm test
+
+      - name: Production Dependency Audit (fail on critical)
+        run: npm audit --omit=dev --audit-level=critical
+
+      - name: Secret Pattern Scan
+        run: |
+          ! grep -rnE "AKIA[0-9A-Z]{16}|-----BEGIN (RSA|EC|OPENSSH) PRIVATE KEY-----" apps packages docs prisma .github

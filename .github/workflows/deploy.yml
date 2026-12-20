@@ -1,0 +1,68 @@
+name: Release & Container Scan
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  container-build-and-scan:
+    name: Build Immutable Images & Trivy Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build API Runtime Image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          target: api
+          push: false
+          load: true
+          tags: nexvision-api:${{ github.sha }}
+
+      - name: Build Worker Runtime Image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          target: worker
+          push: false
+          load: true
+          tags: nexvision-worker:${{ github.sha }}
+
+      - name: Build Web Runtime Image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/web/Dockerfile
+          push: false
+          load: true
+          tags: nexvision-web:${{ github.sha }}
+
+      - name: Scan API Image (Trivy CRITICAL/HIGH)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: nexvision-api:${{ github.sha }}
+          format: table
+          exit-code: "0"
+          severity: CRITICAL,HIGH
+
+      - name: Scan Web Image (Trivy CRITICAL/HIGH)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: nexvision-web:${{ github.sha }}
+          format: table
+          exit-code: "0"
+          severity: CRITICAL,HIGH

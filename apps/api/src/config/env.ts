@@ -59,6 +59,10 @@ const envSchema = z.object({
   DOCUMENT_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(32).default(4),
   DOCUMENT_JOB_TIMEOUT_MS: z.coerce.number().int().min(5000).max(600_000).default(120_000),
   PROVIDER_MAX_CONCURRENCY: z.coerce.number().int().min(1).max(200).default(20),
+  ALLOW_INSECURE_ORIGIN: z
+    .string()
+    .optional()
+    .transform((v) => v === "true"),
 });
 
 export interface AppConfig {
@@ -100,6 +104,7 @@ export interface AppConfig {
   readonly documentWorkerConcurrency: number;
   readonly documentJobTimeoutMs: number;
   readonly providerMaxConcurrency: number;
+  readonly allowInsecureOrigin: boolean;
 }
 
 const parsePreviousKeys = (raw: string | undefined): Map<number, Buffer> => {
@@ -134,6 +139,9 @@ export const loadConfig = (env: NodeJS.ProcessEnv = process.env): AppConfig => {
     }
     if (parsed.SESSION_SECRET.startsWith("replace-with-") || parsed.SESSION_SECRET.includes("dev-secret")) {
       throw new Error("SESSION_SECRET cannot use a development placeholder in production.");
+    }
+    if (!parsed.ALLOW_INSECURE_ORIGIN && !parsed.APP_ORIGIN.startsWith("https://")) {
+      throw new Error("APP_ORIGIN must use https:// in production unless ALLOW_INSECURE_ORIGIN=true.");
     }
   }
   const keys = parsePreviousKeys(parsed.NEXVISION_PREVIOUS_MASTER_KEYS);
@@ -193,5 +201,6 @@ export const loadConfig = (env: NodeJS.ProcessEnv = process.env): AppConfig => {
     documentWorkerConcurrency: parsed.DOCUMENT_WORKER_CONCURRENCY,
     documentJobTimeoutMs: parsed.DOCUMENT_JOB_TIMEOUT_MS,
     providerMaxConcurrency: parsed.PROVIDER_MAX_CONCURRENCY,
+    allowInsecureOrigin: parsed.ALLOW_INSECURE_ORIGIN,
   };
 };
