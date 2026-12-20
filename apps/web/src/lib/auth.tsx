@@ -10,7 +10,15 @@ interface AuthContextValue {
   readonly activeWorkspace: WorkspaceSummary | null;
   readonly isLoading: boolean;
   readonly setActiveWorkspaceId: (workspaceId: string) => void;
-  readonly login: (input: { email: string; password: string }) => Promise<void>;
+  readonly login: (input: {
+    email: string;
+    password: string;
+  }) => Promise<{ mfaRequired: boolean; challengeToken?: string; mfaEnrollmentRequired?: boolean }>;
+  readonly verifyMfaChallenge: (input: {
+    challengeToken: string;
+    code?: string;
+    recoveryCode?: string;
+  }) => Promise<void>;
   readonly register: (input: { email: string; password: string; displayName: string }) => Promise<void>;
   readonly logout: () => Promise<void>;
   readonly logoutAll: () => Promise<number>;
@@ -65,10 +73,43 @@ export function AuthProvider({ children }: { readonly children: ReactNode }) {
 
   const login = useCallback(
     async (input: { email: string; password: string }) => {
+      const res = await apiFetch<
+        | {
+            mfaRequired: true;
+            mfaEnrollmentRequired: boolean;
+            challengeToken: string;
+          }
+        | {
+            mfaRequired?: false;
+            user: { id: string; email: string; displayName: string };
+            defaultWorkspaceId: string | null;
+          }
+      >("/api/v1/auth/login", {
+        method: "POST",
+        body: input,
+        skipAuthRefresh: true,
+      });
+      if ("mfaRequired" in res && res.mfaRequired) {
+        return {
+          mfaRequired: true,
+          challengeToken: res.challengeToken,
+          mfaEnrollmentRequired: res.mfaEnrollmentRequired,
+        };
+      }
+      const me = await apiFetch<{ user: AuthUser }>("/api/v1/auth/me");
+      setUser(me.user);
+      await loadWorkspaces(res.defaultWorkspaceId);
+      return { mfaRequired: false };
+    },
+    [loadWorkspaces],
+  );
+
+  const verifyMfaChallenge = useCallback(
+    async (input: { challengeToken: string; code?: string; recoveryCode?: string }) => {
       const res = await apiFetch<{
         user: { id: string; email: string; displayName: string };
         defaultWorkspaceId: string | null;
-      }>("/api/v1/auth/login", {
+      }>("/api/v1/auth/mfa/verify", {
         method: "POST",
         body: input,
         skipAuthRefresh: true,
@@ -131,6 +172,7 @@ export function AuthProvider({ children }: { readonly children: ReactNode }) {
         isLoading,
         setActiveWorkspaceId: setActiveWorkspaceIdState,
         login,
+        verifyMfaChallenge,
         register,
         logout,
         logoutAll,

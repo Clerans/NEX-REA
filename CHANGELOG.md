@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Phase 7 / Stage 5 — Enterprise Security, MFA, Session Management & Identity Governance:**
+  - `apps/api`: `securityPrimitives.ts` (RFC 6238 TOTP with replay protection, CSPRNG recovery codes, PKCE S256 & RS256/ES256 JWKS OIDC ID-token verification, UA parsing) and `SecurityService` (`EnvelopeVault`-encrypted TOTP secrets, single-use MFA login challenges, `AuthAssuranceLevel`, step-up verification, active session listing & selective revocation, email verification, non-enumerating password reset with global session revocation, `LoginSecurityEvent` logging, `OrganizationSecurityPolicy` enforcement across login & refresh).
+  - Additive Prisma migration `20261220122031_add_phase7_stage5_enterprise_security` adding 10 identity/security tables and `Session`/`User` assurance & device columns (`PHASE7_STAGE5_SECURITY_ARCHITECTURE.md`).
+  - API & UI: `/api/v1/auth/{mfa/*,sessions*,email/*,password/*,security*,oidc/*}`, `/api/v1/organizations/:orgId/security/policy`, and upgraded `LoginPage.tsx` (MFA challenge flow) + `AccountSettingsPage.tsx` (TOTP enrollment, recovery codes, active sessions, security events).
+  - Tests & Docs: `securityPrimitives.test.ts`, `phase7-stage5-security.integration.test.ts`, Stage 5 rollback SQL in `docs/MIGRATIONS.md`, and all Stage 5 audit/architecture/MFA/session/email/org/federated/threat-model/test/implementation reports.
+
 - **Phase 7 / Stage 4 — Model Intelligence, Intelligent Routing & Cost Optimization:**
   - `packages/routing` (`@nexvision/routing`): Normalized model capability profiles (`capabilities.ts`, fail-closed unknowns), deterministic task classification (`classifier.ts`), conservative context estimator & mandatory-context-preserving reducer (`contextEstimator.ts`), evidence-based `ProviderHealthTracker` (`health.ts`), and policy-precedence + cost-aware selection engine (`intelligenceEngine.ts`) backed by `@nexvision/usage` `BigInt` pricing.
   - Additive Prisma migration `20261220092336_add_phase7_stage4_model_intelligence_routing` adding `ModelCapabilityProfile`, `OrganizationRoutingPolicy`, `UserRoutingPreference`, `RoutingDecision`, and `ProviderHealthSnapshot` (`PHASE7_STAGE4_ARCHITECTURE.md`).

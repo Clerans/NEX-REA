@@ -18,6 +18,7 @@ import type { AppConfig } from "./config/env.js";
 import type { PrismaClient } from "./generated/prisma/client.js";
 import { LoginBruteForceGuard } from "./auth/bruteforce.js";
 import { AuthService } from "./auth/authService.js";
+import { SecurityService } from "./auth/securityService.js";
 import { ProviderVaultService } from "./vault/providerVaultService.js";
 import { PrismaConversationRepository } from "./conversations/prismaConversationRepository.js";
 import { PrismaMeteringRepository } from "./conversations/prismaMeteringRepository.js";
@@ -147,7 +148,8 @@ export const createAppWithRuntime = (deps: AppDependencies): CreatedAppHandle =>
   });
 
   const bruteForce = new LoginBruteForceGuard(redis);
-  const authService = new AuthService(prisma, config, bruteForce);
+  const securityService = new SecurityService(prisma, config, envelopeVault, redis, logger);
+  const authService = new AuthService(prisma, config, bruteForce, securityService);
   const authenticate = createAuthenticateMiddleware(prisma, config.sessionSecret);
 
   // Phase 2 domain services
@@ -242,13 +244,17 @@ export const createAppWithRuntime = (deps: AppDependencies): CreatedAppHandle =>
     "/api/v1/auth",
     createAuthRouter({
       authService,
+      securityService,
       config,
       authenticate,
       authRateLimiter: authLimiter,
     }),
   );
   app.use("/api/v1/workspaces", createWorkspacesRouter({ prisma, authenticate, tenancyService }));
-  app.use("/api/v1/organizations", createOrganizationsRouter({ prisma, authenticate, tenancyService }));
+  app.use(
+    "/api/v1/organizations",
+    createOrganizationsRouter({ prisma, authenticate, tenancyService, securityService }),
+  );
   app.use("/api/v1", createInvitationsRouter({ prisma, authenticate, tenancyService }));
   app.use("/api/v1", createBillingRouter({ prisma, authenticate, billingService }));
   app.use("/api/v1", createProvidersRouter({ prisma, authenticate, vaultService }));

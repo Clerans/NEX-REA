@@ -5,6 +5,7 @@ import { appError } from "@nexvision/shared";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { requireOrganizationPermission } from "../middleware/authorize.js";
 import type { TenancyService } from "../tenancy/tenancyService.js";
+import type { SecurityService } from "../auth/securityService.js";
 
 const createOrgSchema = z.object({
   name: z.string().trim().min(2).max(120),
@@ -56,8 +57,9 @@ export const createOrganizationsRouter = (params: {
   readonly prisma: PrismaClient;
   readonly authenticate: RequestHandler;
   readonly tenancyService: TenancyService;
+  readonly securityService?: SecurityService;
 }): Router => {
-  const { prisma, authenticate, tenancyService } = params;
+  const { prisma, authenticate, tenancyService, securityService } = params;
   const router = Router();
 
   router.use(authenticate);
@@ -464,6 +466,57 @@ export const createOrganizationsRouter = (params: {
       res.status(200).json({ organization });
     },
   );
+
+  if (securityService) {
+    router.get(
+      "/:orgId/security/policy",
+      requireOrganizationPermission(prisma, "org:read"),
+      async (req, res) => {
+        const { orgId } = orgIdParamSchema.parse(req.params);
+        const policy = await securityService.getOrganizationSecurityPolicy(orgId);
+        res.status(200).json({ policy });
+      },
+    );
+
+    router.patch(
+      "/:orgId/security/policy",
+      requireOrganizationPermission(prisma, "org:manage"),
+      async (req, res) => {
+        const { orgId } = orgIdParamSchema.parse(req.params);
+        const input = z
+          .object({
+            mfaPolicy: z
+              .enum(["MFA_OPTIONAL", "MFA_REQUIRED_FOR_ADMINS", "MFA_REQUIRED_FOR_ALL_MEMBERS"])
+              .optional(),
+            requireVerifiedEmail: z.boolean().optional(),
+            sessionMaxAgeHours: z.number().int().min(1).max(720).optional(),
+            stepUpTtlMinutes: z.number().int().min(1).max(60).optional(),
+          })
+          .parse(req.body);
+        const policy = await securityService.updateOrganizationSecurityPolicy({
+          organizationId: orgId,
+          actorUserId: req.principal!.userId,
+          sessionId: req.principal!.sessionId,
+          ...(input.mfaPolicy !== undefined ? { mfaPolicy: input.mfaPolicy } : {}),
+          ...(input.requireVerifiedEmail !== undefined
+            ? { requireVerifiedEmail: input.requireVerifiedEmail }
+            : {}),
+          ...(input.sessionMaxAgeHours !== undefined
+            ? { sessionMaxAgeHours: input.sessionMaxAgeHours }
+            : {}),
+          ...(input.stepUpTtlMinutes !== undefined
+            ? { stepUpTtlMinutes: input.stepUpTtlMinutes }
+            : {}),
+          meta: {
+            correlationId: req.correlationId,
+            ipAddress: req.ip || "unknown",
+            userAgent: typeof req.headers["user-agent"] === "string" ? req.headers["user-agent"] : null,
+          },
+        });
+        res.status(200).json({ policy });
+      },
+    );
+  }
 
   return router;
 };

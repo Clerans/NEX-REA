@@ -19,11 +19,17 @@ const loginSchema = z.object({
 type LoginValues = z.infer<typeof loginSchema>;
 
 export function LoginPage() {
-  const { user, login } = useAuth();
+  const { user, login, verifyMfaChallenge } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
   const [serverError, setServerError] = useState<string | null>(null);
+  const [mfaChallenge, setMfaChallenge] = useState<{
+    challengeToken: string;
+    mfaEnrollmentRequired: boolean;
+  } | null>(null);
+  const [mfaCode, setMfaCode] = useState("");
+  const [useRecovery, setUseRecovery] = useState(false);
 
   const form = useForm<LoginValues>({
     resolver: zodResolver(loginSchema),
@@ -39,12 +45,35 @@ export function LoginPage() {
   const onSubmit = async (values: LoginValues) => {
     setServerError(null);
     try {
-      await login(values);
+      const res = await login(values);
+      if (res.mfaRequired && res.challengeToken) {
+        setMfaChallenge({
+          challengeToken: res.challengeToken,
+          mfaEnrollmentRequired: Boolean(res.mfaEnrollmentRequired),
+        });
+        return;
+      }
       toast({ title: "Welcome back", variant: "success" });
       navigate(from, { replace: true });
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : "Unable to sign in.";
       setServerError(msg);
+    }
+  };
+
+  const onVerifyMfa = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!mfaChallenge) return;
+    setServerError(null);
+    try {
+      await verifyMfaChallenge({
+        challengeToken: mfaChallenge.challengeToken,
+        ...(useRecovery ? { recoveryCode: mfaCode.trim() } : { code: mfaCode.trim() }),
+      });
+      toast({ title: "MFA verified", variant: "success" });
+      navigate(from, { replace: true });
+    } catch (err) {
+      setServerError(err instanceof ApiError ? err.message : "Invalid verification code.");
     }
   };
 
@@ -64,7 +93,51 @@ export function LoginPage() {
         </div>
 
         <Card>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4" noValidate>
+          {mfaChallenge ? (
+            <form onSubmit={onVerifyMfa} className="space-y-4">
+              {serverError && (
+                <div
+                  role="alert"
+                  className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+                >
+                  {serverError}
+                </div>
+              )}
+              <div className="space-y-1">
+                <h2 className="text-sm font-semibold text-foreground">
+                  {mfaChallenge.mfaEnrollmentRequired
+                    ? "Organization MFA Required"
+                    : "Two-Factor Authentication"}
+                </h2>
+                <p className="text-xs text-muted">
+                  {useRecovery
+                    ? "Enter a single-use recovery code."
+                    : "Enter the 6-digit code from your authenticator app."}
+                </p>
+              </div>
+              <Input
+                type="text"
+                value={mfaCode}
+                onChange={(e) => setMfaCode(e.target.value)}
+                placeholder={useRecovery ? "XXXX-XXXX-XXXX" : "123456"}
+                autoComplete="one-time-code"
+              />
+              <Button type="submit" className="w-full" disabled={!mfaCode.trim()}>
+                Verify &amp; Sign in
+              </Button>
+              <button
+                type="button"
+                onClick={() => {
+                  setUseRecovery((v) => !v);
+                  setMfaCode("");
+                }}
+                className="w-full text-center text-xs text-accent hover:underline"
+              >
+                {useRecovery ? "Use authenticator TOTP code instead" : "Use a single-use recovery code"}
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4" noValidate>
             {serverError && (
               <div
                 role="alert"
@@ -118,6 +191,7 @@ export function LoginPage() {
               {form.formState.isSubmitting ? "Signing in..." : "Sign in"}
             </Button>
           </form>
+          )}
 
           <div className="mt-4 border-t border-border pt-4 text-center text-xs text-muted">
             New to NEXVISION AI?{" "}

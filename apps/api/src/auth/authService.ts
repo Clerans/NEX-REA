@@ -4,6 +4,8 @@ import type { PrismaClient } from "../generated/prisma/client.js";
 import type { AppConfig } from "../config/env.js";
 import { LoginBruteForceGuard } from "./bruteforce.js";
 import { generateOpaqueRefreshToken, hashRefreshToken, signAccessToken } from "./tokens.js";
+import { parseUserAgentSummary } from "./securityPrimitives.js";
+import type { SecurityService } from "./securityService.js";
 
 export interface AuthContextMeta {
   readonly correlationId: string;
@@ -12,6 +14,7 @@ export interface AuthContextMeta {
 }
 
 export interface AuthTokenBundle {
+  readonly mfaRequired?: false;
   readonly accessToken: string;
   readonly refreshToken: string;
   readonly expiresInSeconds: number;
@@ -24,6 +27,15 @@ export interface AuthTokenBundle {
   readonly defaultWorkspaceId: string | null;
 }
 
+export interface MfaChallengeBundle {
+  readonly mfaRequired: true;
+  readonly mfaEnrollmentRequired: boolean;
+  readonly challengeToken: string;
+  readonly expiresInSeconds: number;
+}
+
+export type LoginResult = AuthTokenBundle | MfaChallengeBundle;
+
 const makePersonalWorkspaceSlug = (userId: string): string => `personal-${userId.slice(0, 8)}-${randomUUID().slice(0, 6)}`;
 
 export class AuthService {
@@ -31,6 +43,7 @@ export class AuthService {
     private readonly prisma: PrismaClient,
     private readonly config: AppConfig,
     private readonly bruteForce: LoginBruteForceGuard,
+    private readonly securityService?: SecurityService,
   ) {}
 
   public async register(
@@ -70,6 +83,7 @@ export class AuthService {
         },
       });
 
+      const ua = parseUserAgentSummary(meta.userAgent);
       await tx.session.create({
         data: {
           id: sessionId,
@@ -79,6 +93,9 @@ export class AuthService {
           expiresAt,
           ipAddress: meta.ipAddress,
           userAgent: meta.userAgent,
+          deviceBrowser: ua.browser,
+          deviceOs: ua.os,
+          deviceType: ua.deviceType,
         },
       });
 
@@ -121,7 +138,7 @@ export class AuthService {
   public async login(
     input: { readonly email: string; readonly password: string },
     meta: AuthContextMeta,
-  ): Promise<AuthTokenBundle> {
+  ): Promise<LoginResult> {
     const normalizedEmail = input.email.trim().toLowerCase();
     const guardStatus = await this.bruteForce.checkBlocked(normalizedEmail, meta.ipAddress);
     if (guardStatus.blocked) {
@@ -149,16 +166,59 @@ export class AuthService {
           metadataJson: { email: normalizedEmail, attempts: failResult.attempts },
         },
       });
+      if (this.securityService) {
+        await this.securityService.recordSecurityEvent({
+          userId: user?.id ?? null,
+          eventType: "LOGIN_FAILURE",
+          outcome: failResult.locked ? "BLOCKED" : "FAILURE",
+          meta,
+          failureReason: failResult.locked ? "brute_force_locked" : "invalid_credentials",
+        });
+      }
       throw appError("UNAUTHORIZED", "Invalid email or password.", 401);
     }
 
     await this.bruteForce.clearFailures(normalizedEmail);
+
+    if (this.securityService) {
+      const mfaCfg = await this.prisma.userMfaConfiguration.findUnique({
+        where: { userId: user.id },
+      });
+      if (mfaCfg?.status === "ENABLED") {
+        const challenge = await this.securityService.createChallenge({
+          userId: user.id,
+          purpose: "MFA_LOGIN",
+          meta,
+        });
+        return {
+          mfaRequired: true,
+          mfaEnrollmentRequired: false,
+          challengeToken: challenge.challengeToken,
+          expiresInSeconds: challenge.expiresInSeconds,
+        };
+      }
+      const orgRequiresMfa = await this.securityService.evaluateOrganizationMfaRequirement(user.id);
+      if (orgRequiresMfa) {
+        const challenge = await this.securityService.createChallenge({
+          userId: user.id,
+          purpose: "MFA_ENROLL_REQUIRED",
+          meta,
+        });
+        return {
+          mfaRequired: true,
+          mfaEnrollmentRequired: true,
+          challengeToken: challenge.challengeToken,
+          expiresInSeconds: challenge.expiresInSeconds,
+        };
+      }
+    }
 
     const refreshToken = generateOpaqueRefreshToken();
     const refreshTokenHash = hashRefreshToken(refreshToken);
     const sessionId = randomUUID();
     const familyId = randomUUID();
     const expiresAt = new Date(Date.now() + this.config.refreshTokenTtlSeconds * 1000);
+    const ua = parseUserAgentSummary(meta.userAgent);
 
     const personalWorkspace = await this.prisma.workspace.findFirst({
       where: { ownerUserId: user.id, type: "PERSONAL" },
@@ -178,8 +238,12 @@ export class AuthService {
           familyId,
           refreshTokenHash,
           expiresAt,
+          assuranceLevel: "PASSWORD_ONLY",
           ipAddress: meta.ipAddress,
           userAgent: meta.userAgent,
+          deviceBrowser: ua.browser,
+          deviceOs: ua.os,
+          deviceType: ua.deviceType,
         },
       });
 
@@ -195,6 +259,17 @@ export class AuthService {
         },
       });
     });
+
+    if (this.securityService) {
+      await this.securityService.recordSecurityEvent({
+        userId: user.id,
+        sessionId,
+        eventType: "LOGIN_SUCCESS",
+        outcome: "SUCCESS",
+        meta,
+        metadata: { via: "password" },
+      });
+    }
 
     const accessToken = signAccessToken(
       { userId: user.id, sessionId },
@@ -261,10 +336,23 @@ export class AuthService {
       throw appError("UNAUTHORIZED", "Session has expired.", 401);
     }
 
+    if (
+      this.securityService &&
+      existing.assuranceLevel === "PASSWORD_ONLY" &&
+      (await this.securityService.evaluateOrganizationMfaRequirement(existing.userId))
+    ) {
+      throw appError(
+        "FORBIDDEN",
+        "Organization MFA policy requires multi-factor authentication. Please sign in with MFA.",
+        403,
+      );
+    }
+
     const nextRefreshToken = generateOpaqueRefreshToken();
     const nextRefreshHash = hashRefreshToken(nextRefreshToken);
     const nextSessionId = randomUUID();
     const nextExpiresAt = new Date(Date.now() + this.config.refreshTokenTtlSeconds * 1000);
+    const ua = parseUserAgentSummary(meta.userAgent);
 
     const personalWorkspace = await this.prisma.workspace.findFirst({
       where: { ownerUserId: existing.userId, type: "PERSONAL" },
@@ -293,8 +381,14 @@ export class AuthService {
           familyId: existing.familyId,
           refreshTokenHash: nextRefreshHash,
           expiresAt: nextExpiresAt,
+          assuranceLevel: existing.assuranceLevel,
+          mfaVerifiedAt: existing.mfaVerifiedAt,
+          lastStepUpAt: existing.lastStepUpAt,
           ipAddress: meta.ipAddress,
           userAgent: meta.userAgent,
+          deviceBrowser: ua.browser,
+          deviceOs: ua.os,
+          deviceType: ua.deviceType,
         },
       });
     });

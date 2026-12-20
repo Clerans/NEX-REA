@@ -272,3 +272,37 @@ Stage 4 is strictly additive across 5 new tables and 3 new enum types without mu
    DROP TYPE IF EXISTS "ModelAvailabilityStatus";
    ```
 3. Mark the rolled-back migration via `npx prisma migrate resolve --rolled-back 20261220092336_add_phase7_stage4_model_intelligence_routing`.
+
+### 3.11 Rolling Back Phase 7 Stage 5 (`20261220122031_add_phase7_stage5_enterprise_security`)
+Stage 5 is strictly additive across 10 new tables, 3 new enums, and additive columns on `users` and `sessions`. Reverse order rollback:
+1. Drain API and worker containers.
+2. Execute cleanup:
+   ```sql
+   DROP TABLE IF EXISTS "federated_identities";
+   DROP TABLE IF EXISTS "federated_identity_providers";
+   DROP TABLE IF EXISTS "step_up_authorizations";
+   DROP TABLE IF EXISTS "organization_security_policies";
+   DROP TABLE IF EXISTS "login_security_events";
+   DROP TABLE IF EXISTS "password_reset_tokens";
+   DROP TABLE IF EXISTS "email_verification_tokens";
+   DROP TABLE IF EXISTS "authentication_challenges";
+   DROP TABLE IF EXISTS "mfa_recovery_codes";
+   DROP TABLE IF EXISTS "user_mfa_configurations";
+
+   ALTER TABLE "sessions"
+     DROP COLUMN IF EXISTS "assurance_level",
+     DROP COLUMN IF EXISTS "mfa_verified_at",
+     DROP COLUMN IF EXISTS "last_step_up_at",
+     DROP COLUMN IF EXISTS "device_browser",
+     DROP COLUMN IF EXISTS "device_os",
+     DROP COLUMN IF EXISTS "device_type";
+
+   ALTER TABLE "users"
+     DROP COLUMN IF EXISTS "email_verified_at",
+     DROP COLUMN IF EXISTS "password_changed_at";
+
+   DROP TYPE IF EXISTS "OrganizationMfaPolicy";
+   DROP TYPE IF EXISTS "MfaLifecycleStatus";
+   DROP TYPE IF EXISTS "AuthAssuranceLevel";
+   ```
+3. Mark the rolled-back migration via `npx prisma migrate resolve --rolled-back 20261220122031_add_phase7_stage5_enterprise_security`.
